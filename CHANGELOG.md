@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.4.2] - 2026-11-29
+
+### Added
+
+- The docs site now publishes `llms.txt`, an index of every page for coding agents, through docs theme 0.5.0
+
+### Changed
+
+- Clone instructions now point at the public Syntax-Syllogism repository
+
+### Fixed
+
+- The README's license badge and the security policy no longer link to missing pages, and the security policy now describes apx
+
 ## [0.4.1] - 2026-11-17
 
 ### Security

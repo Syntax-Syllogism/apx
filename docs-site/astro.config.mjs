@@ -26,6 +26,12 @@ export default defineConfig({
         toolSlug: 'apx',
         publicRepo: 'Syntax-Syllogism/apx',
         accent: 'orange',
+        llmsTxt: {
+          summary:
+            'A Salesforce CLI plugin that generates Apex Enterprise Patterns code (fflib or at4dx) for an SObject: Domain, Selector, Service, and Unit of Work classes. It can also find Apex classes that nothing references.',
+          intro:
+            'Agents can start with "CLI reference" for every apx command with its usage and flags.',
+        },
       }),
       sidebar: ['index', 'getting-started', 'interactive-mode', 'command-details', 'cli-reference', 'dead-code'],
     }),

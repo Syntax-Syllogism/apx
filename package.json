@@ -1,7 +1,7 @@
 {
   "name": "@syntax-syllogism/apx",
   "description": "a sf cli plugin for Apex Enterprise Patterns (fflib/at4dx) code generation",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "packageManager": "yarn@1.22.22",
   "repository": {
     "type": "git",
@@ -123,15 +123,17 @@
       ]
     },
     "compile": {
-      "command": "tsc -p . --pretty --incremental",
+      "command": "tsc -p . --pretty --incremental && oclif manifest",
       "files": [
         "src/**/*.ts",
         "**/tsconfig.json",
-        "messages/**"
+        "messages/**",
+        "package.json"
       ],
       "output": [
         "lib/**",
-        "*.tsbuildinfo"
+        "*.tsbuildinfo",
+        "oclif.manifest.json"
       ],
       "clean": "if-file-deleted"
     },
