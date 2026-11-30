@@ -20,8 +20,14 @@ Classes referenced only by their own tests are paired with those tests so both a
 together. When a test also covers surviving code, the class and its test are both retained
 and reported, because removing the class without its test would break the deployment.
 
-Recognised entry points (@AuraEnabled, @InvocableMethod, @RestResource, global,
-webservice, Batchable, Schedulable, Queueable) and test classes are suppressed by default.
+Test classes and recognized entry points are suppressed by default. Entry points include
+@RestResource and global classes, webservice methods, and members annotated with
+@AuraEnabled, @InvocableMethod, @RemoteAction, @NamespaceAccessible, @InvocableVariable,
+@HttpGet, @HttpPost, @HttpPut, @HttpPatch, or @HttpDelete.
+Classes implementing Database.Batchable, System.Schedulable, System.Queueable,
+Messaging.InboundEmailHandler, System.Callable, Process.Plugin, Auth.RegistrationHandler,
+Database.RaisesPlatformEvents, System.Comparator, System.Iterable, or System.Iterator
+are also suppressed.
 
 Class names held as strings outside the known binding objects -- Type.forName,
 System.schedule from anonymous Apex, bespoke config tables -- remain invisible. Always
@@ -44,71 +50,3 @@ review results before deploying a destructive change.
 - Write a manifest for unreferenced classes only, excluding test-only groups:
 
   <%= config.bin %> <%= command.id %> --target-org myOrg --classes --destructive-manifest --dead-only
-
-# info.summary
-
-Scanned %s classes over %s round(s): %s dead, %s test-only, %s retained, %s suppressed.
-
-# info.bindingSources
-
-Binding sources consulted:
-
-# info.bindingSourceRow
-
-  %s  %s
-
-# info.bindingSourceMissing
-
-  %s  not present in org
-
-# info.manifestWritten
-
-Wrote a destructive manifest for %s classes to %s
-
-# info.nextStep
-
-Review the manifest, then deploy it with:
-
-# info.dryRunManifest
-
-Would write a destructive manifest for %s classes to %s
-
-# info.noResults
-
-No dead classes found.
-
-# warn.stringReferences
-
-Class names held as strings outside the known AT4DX binding objects are invisible to
-dependency data. Classes reached only via Type.forName, System.schedule from anonymous
-Apex, or a bespoke config table are reported as dead even when they are live. Review
-before deleting.
-
-# warn.noBindingSources
-
-No AT4DX binding objects were found in this org, so no dependency-injection bindings could
-be resolved. If this is an AT4DX project, injected implementations will be reported as
-dead.
-
-# warn.cascade
-
-%s classes were found in round 2 or later. These are only dead once the earlier rounds are
-deployed. Deploy and re-run to confirm.
-
-# warn.missingSymbolTable
-
-%s classes have no symbol table (never compiled); entry-point detection was skipped for
-them and they were classified on naming convention alone.
-
-# warn.maxRounds
-
-Cascade stopped at the %s-round safety limit. Results may be incomplete; please report
-this.
-
-# error.nothingSelected
-
-Specify --classes.
-
-# error.manifestWithoutClasses
-
---destructive-manifest requires --classes.

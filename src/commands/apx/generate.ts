@@ -1,19 +1,8 @@
-import {
-  resolveOutputBase,
-  resolveProjectApiVersion,
-  generate,
-  type AepCommandResult,
-} from '@syntax-syllogism/apx-core';
+import { generate, type AepCommandResult } from '@syntax-syllogism/apx-core';
 import { Messages } from '@salesforce/core';
 import { runGeneration } from '../../adapters/generation.js';
 import { ApxCommand } from '../../aep/apxCommand.js';
-import {
-  assertInteractiveTty,
-  flagWasSupplied,
-  requireFlagValue,
-  resolveFlagsInteractively,
-  resolveOrg,
-} from '../../aep/commandSupport.js';
+import { flagWasSupplied } from '../../aep/commandSupport.js';
 
 import {
   apiVersionFlag,
@@ -31,15 +20,25 @@ import {
   interactiveFlag,
 } from '../../aep/flags.js';
 import {
-  promptArtifactGroups,
-  promptBoolean,
-  promptFlavor,
-  promptOptionalText,
-  promptText,
-} from '../../aep/prompting.js';
+  apiVersionPrompt,
+  dryRunPrompt,
+  flavorPrompt,
+  orgPrompt,
+  outputPathPrompt,
+  prefixPrompt,
+  sobjectPrompt,
+  runInteractive,
+} from '../../aep/interactive.js';
+import { promptArtifactGroups, promptOptionalText, type ArtifactGroup } from '../../aep/prompting.js';
 
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
 const messages = Messages.loadMessages('@syntax-syllogism/apx', 'apx.generate');
+
+const FLAG_TO_GROUP = {
+  selector: 'selector',
+  domain: 'domain',
+  'unit-of-work': 'unitOfWork',
+} as const satisfies Record<string, ArtifactGroup>;
 
 export default class ApxGenerate extends ApxCommand<AepCommandResult> {
   public static readonly summary = messages.getMessage('summary');
@@ -63,74 +62,44 @@ export default class ApxGenerate extends ApxCommand<AepCommandResult> {
 
   public async run(): Promise<AepCommandResult> {
     const parsed = await this.parse(ApxGenerate);
-    assertInteractiveTty(Boolean(parsed.flags.interactive));
-    let flags = parsed.flags;
-    if (flags.interactive) {
-      const resolved = await resolveFlagsInteractively(
-        parsed,
-        [
-          {
-            key: 'target-org',
-            prompt: async () =>
-              resolveOrg(requireFlagValue(await promptText('Target org username or alias'), '--target-org')),
-          },
-          { key: 'sobject', prompt: async () => requireFlagValue(await promptText('SObject API name'), '--sobject') },
-          {
-            key: 'flavor',
-            suppliedKeys: ['at4dx', 'fflib'],
-            prompt: promptFlavor,
-            assign: (_resolvedFlags, value): Record<string, unknown> => ({
-              at4dx: value === 'at4dx',
-              fflib: value === 'fflib',
-            }),
-          },
-          {
-            key: 'api-version',
-            prompt: async () => promptOptionalText('API version', await resolveProjectApiVersion()),
-          },
-          { key: 'binding-sequence', prompt: () => promptOptionalText('Binding sequence', flags['binding-sequence']) },
-          { key: 'output-path', prompt: () => promptText('Output path', flags['output-path']) },
-          { key: 'prefix', prompt: () => promptOptionalText('Class prefix', flags.prefix) },
-          {
-            key: 'artifact-groups',
-            suppliedKeys: ['selector', 'domain', 'unit-of-work'],
-            requireAllSupplied: true,
-            prompt: () =>
-              promptArtifactGroups(
-                { selector: flags.selector, domain: flags.domain, unitOfWork: flags['unit-of-work'] },
-                new Set(
-                  ['selector', 'domain', 'unit-of-work'].filter((key) =>
-                    flagWasSupplied(parsed, flags, [key])
-                  ) as Array<'selector' | 'domain' | 'unitOfWork'>
-                ),
-                messages.getMessage('errorNothingSelected')
-              ),
-            assign: (_resolvedFlags, value): Record<string, unknown> => {
-              const selected = value as string[];
-              return {
-                ...(flagWasSupplied(parsed, flags, ['selector']) ? {} : { selector: selected.includes('selector') }),
-                ...(flagWasSupplied(parsed, flags, ['domain']) ? {} : { domain: selected.includes('domain') }),
-                ...(flagWasSupplied(parsed, flags, ['unit-of-work'])
-                  ? {}
-                  : { 'unit-of-work': selected.includes('unitOfWork') }),
-              };
-            },
-          },
-          { key: 'dry-run', prompt: () => promptBoolean('Dry run', Boolean(flags['dry-run'])) },
-        ],
+    const { flags } = parsed;
+    const lockedGroups = new Set(
+      Object.entries(FLAG_TO_GROUP)
+        .filter(([flag]) => flagWasSupplied(parsed, flags, [flag]))
+        .map(([, group]) => group)
+    );
+    return runInteractive({
+      command: this,
+      parsed,
+      prompts: [
+        orgPrompt(),
+        sobjectPrompt(),
+        flavorPrompt(),
+        apiVersionPrompt(),
+        { key: 'binding-sequence', prompt: () => promptOptionalText('Binding sequence', flags['binding-sequence']) },
+        outputPathPrompt(flags['output-path']),
+        prefixPrompt(flags.prefix),
         {
-          log: (message) => this.log(message),
-          confirm: () => this.confirm({ message: 'Generate with these values?', defaultAnswer: false }),
-        }
-      );
-      flags = resolved.flags;
-      if (!resolved.confirmed) {
-        const baseDir = await resolveOutputBase(requireFlagValue(flags['output-path'], '--output-path'));
-        return { baseDir, created: [], skipped: [] };
-      }
-    }
-    requireFlagValue(flags['target-org'], '--target-org');
-    requireFlagValue(flags.sobject, '--sobject');
-    return runGeneration(generate, flags, this.jsonEnabled() ? undefined : (line): void => this.log(line));
+          key: 'artifact-groups',
+          suppliedKeys: Object.keys(FLAG_TO_GROUP),
+          requireAllSupplied: true,
+          prompt: () =>
+            promptArtifactGroups(
+              { selector: flags.selector, domain: flags.domain, unitOfWork: flags['unit-of-work'] },
+              lockedGroups,
+              messages.getMessage('errorNothingSelected')
+            ),
+          assign: (_flags, selected): Record<string, unknown> =>
+            Object.fromEntries(
+              Object.entries(FLAG_TO_GROUP)
+                .filter(([, group]) => !lockedGroups.has(group))
+                .map(([flag, group]) => [flag, Array.isArray(selected) && selected.includes(group)])
+            ),
+        },
+        dryRunPrompt(flags['dry-run']),
+      ],
+      required: ['target-org', 'sobject'],
+      dispatch: (resolved, log) => runGeneration(generate, resolved, log),
+    });
   }
 }

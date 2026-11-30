@@ -11,9 +11,11 @@ jobs:
     # The release branch is pushed to both the private origin and the public
     # mirror, so the repository must be checked as well as the ref.
     if: github.repository == 'Syntax-Syllogism/apx' && github.ref == 'refs/heads/release'
-    uses: Syntax-Syllogism/workflows/.github/workflows/docs-publish.yml@workflows/v1
+    uses: Syntax-Syllogism/workflows/.github/workflows/docs-publish.yml@5f14c3c8ffd8e41cc49a2aab4b6dd3d9c0220868 # workflows/v1
     with:
       tool_slug: 'apx'
       public_repo: 'Syntax-Syllogism/apx'
       site_repo: 'Syntax-Syllogism/Syntax-Syllogism.github.io'
-    secrets: inherit
+    secrets:
+      SITE_PAGES_TOKEN: ${{ secrets.SITE_PAGES_TOKEN }}
+      PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}

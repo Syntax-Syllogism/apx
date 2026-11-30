@@ -1,5 +1,5 @@
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
-import { rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { SfProject } from '@salesforce/core';
@@ -13,6 +13,7 @@ type Fixture = {
   dependencies: Array<Record<string, string>>;
   bindings?: Array<Record<string, string | null>>;
   missingBindings?: boolean;
+  incompleteDependencies?: boolean;
 };
 
 let activeProjectDir = '';
@@ -58,23 +59,25 @@ const defaultFixture = (): Fixture => ({
   bindings: [],
 });
 
+const queryResult = <T>(records: T[], done = true) => ({ records, done, totalSize: records.length });
+
 const createHarness = (fixture: Fixture = defaultFixture()) => {
   const projectDir = mkdtempSync(join(tmpdir(), 'apx-dead-command-'));
   activeProjectDir = projectDir;
   resolveProjectPathStub ??= sinon.stub(SfProject, 'resolveProjectPath').callsFake(async () => activeProjectDir);
   const toolingQuery = sinon.stub();
   toolingQuery.callsFake(async (soql: string) => {
-    if (soql.includes('NamespacePrefix')) return { records: fixture.classes };
+    if (soql.includes('NamespacePrefix')) return queryResult(fixture.classes);
     if (soql.includes('SymbolTable'))
-      return { records: fixture.classes.map(({ Id }) => ({ Id, SymbolTable: fixture.symbols[Id] ?? null })) };
-    return { records: fixture.dependencies };
+      return queryResult(fixture.classes.map(({ Id }) => ({ Id, SymbolTable: fixture.symbols[Id] ?? null })));
+    return queryResult(fixture.dependencies, !fixture.incompleteDependencies);
   });
   const query = sinon.stub();
   query.callsFake(async () => {
     if (fixture.missingBindings) throw Object.assign(new Error('binding object unavailable'), { code: 'INVALID_TYPE' });
-    return { records: fixture.bindings ?? [] };
+    return queryResult(fixture.bindings ?? []);
   });
-  const conn = { query, tooling: { autoFetchQuery: toolingQuery }, getApiVersion: (): string => '60.0' };
+  const conn = { query, tooling: { query: toolingQuery }, getApiVersion: (): string => '60.0' };
   const org = {
     refreshAuth: sinon.stub().resolves(),
     getConnection: sinon.stub().returns(conn),
@@ -248,14 +251,66 @@ describe('apx dead', () => {
 
     await ApxDead.run([]);
 
-    const lines = output.log.args.map(([message]) => String(message));
-    const title = lines.indexOf('SUPPRESSED');
-    expect(title).to.be.greaterThan(-1);
-    expect(lines[title + 1]).to.match(/^┌─+┬─+┬─+┐$/);
-    expect(lines[title + 2]).to.match(/^│ Class\s+│ Reason\s+│ Would Be Dead │$/);
+    const table = output.log.args
+      .map(([message]) => String(message))
+      .find((message) => message.startsWith('SUPPRESSED\n'));
+    expect(table).to.be.a('string');
+    const lines = table!.split('\n');
+    expect(lines[1]).to.match(/^┌─+┬─+┬─+┐$/);
+    expect(lines[2]).to.match(/^│ Class\s+│ Reason\s+│ Would Be Dead │$/);
     expect(lines.some((line) => /^│ LiveEntry\s+│ .+ │ (yes|no)\s+│$/.test(line))).to.equal(true);
     expect(output.table.called).to.equal(false);
     await rm(harness.projectDir, { recursive: true, force: true });
+  });
+
+  it('routes complete multi-line warnings to warn and report tables and summary to log', async () => {
+    const harness = createHarness({ ...defaultFixture(), missingBindings: true });
+    const output = stubOutput();
+    stubParse(flagsFor(harness.org));
+    try {
+      await ApxDead.run([]);
+      const warnings = output.warn.args.map(([message]) => String(message));
+      expect(warnings).to.have.length(2);
+      expect(warnings[0]).to.match(/^No AT4DX binding objects[^\n]*\n[\s\S]*dead\.$/);
+      expect(warnings[1]).to.match(/^Class names held as strings[^\n]*\n[\s\S]*before deleting\.$/);
+      const logs = output.log.args.map(([message]) => String(message));
+      expect(logs.some((message) => /^TEST-ONLY\n[\s\S]+WeatherService/.test(message))).to.equal(true);
+      expect(logs.some((message) => message.startsWith('Scanned 2 classes'))).to.equal(true);
+      expect(logs.some((message) => message.includes('Class names held as strings'))).to.equal(false);
+    } finally {
+      await rm(harness.projectDir, { recursive: true, force: true });
+    }
+  });
+
+  it('warns about incomplete dependency targets and earlier manifest files', async () => {
+    const fixture: Fixture = {
+      classes: [{ Id: 'live', Name: 'RetainedClass', NamespacePrefix: null }],
+      symbols: { live: plainSymbol() },
+      dependencies: [],
+      incompleteDependencies: true,
+    };
+    const harness = createHarness(fixture);
+    const output = stubOutput();
+    stubParse(flagsFor(harness.org, { 'destructive-manifest': true }));
+    const manifestDir = join(harness.projectDir, 'generated-files', 'dead-code');
+    const staleFiles = ['destructiveChanges.xml', 'package.xml'].map((name) => join(manifestDir, name));
+    try {
+      await mkdir(manifestDir, { recursive: true });
+      await Promise.all(staleFiles.map((path) => writeFile(path, 'existing manifest')));
+      const result = await ApxDead.run([]);
+      expect(result.incompleteDependencyTargets).to.deep.equal(['live']);
+      expect(result.staleFiles).to.deep.equal(staleFiles);
+      expect(output.warn.args.flat()).to.include.members([
+        'Incomplete dependency data. Retained classes: RetainedClass.',
+        `No manifest was written. Earlier manifest files still exist:\n${staleFiles.join('\n')}`,
+      ]);
+      expect(staleFiles.map((path) => readFileSync(path, 'utf8'))).to.deep.equal([
+        'existing manifest',
+        'existing manifest',
+      ]);
+    } finally {
+      await rm(harness.projectDir, { recursive: true, force: true });
+    }
   });
 
   it('rejects a run without --classes', async () => {

@@ -36,7 +36,7 @@ sf apx generate selector -i --target-org myOrg --sobject Account
 
 ## What each command asks
 
-- **`generate`, `selector`, `domain`, `unitofwork`** (need an org): target org, SObject, AT4DX or fflib flavor, API version, output path, prefix, and dry run. `unitofwork` also asks for the binding sequence. Bare `generate` asks for the selector, domain, and unit-of-work checkbox if you didn't set those flags, and you must pick at least one.
+- **`generate`, `selector`, `domain`, `unitofwork`** (need an org): target org, SObject, AT4DX or fflib flavor, API version, output path, prefix, and dry run. `unitofwork` and bare `generate` also ask for the binding sequence. Bare `generate` asks for the selector, domain, and unit-of-work checkbox unless you passed `-r`, `-d`, and `-u` together. A group you passed is shown checked and locked, so you can't clear it, and the other groups are yours to choose. At least one group must be checked.
 - **`generate service`**: service base name, flavor, API version, output path, prefix, and dry run. You can leave the org blank, because a service can be generated without one.
 - **`action` and `criteria`** (offline, AT4DX): SObject, class name, trigger operation, order, process name, description, API version, output path, and dry run. Order defaults to `10.2` for action and `10.1` for criteria.
 - **`selector method`** (offline): SObject, method class name, selector class name, API version, output path, and dry run.

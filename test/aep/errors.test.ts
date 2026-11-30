@@ -1,9 +1,10 @@
 import { SfError } from '@salesforce/core';
 import { SfCommand } from '@salesforce/sf-plugins-core';
-import { ApxError, isApxError, type ApxErrorCode } from '@syntax-syllogism/apx-core';
+import { ApxError, generateSelector, isApxError, type ApxErrorCode } from '@syntax-syllogism/apx-core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { describeTargetForCli, toCliError } from '../../src/aep/errors.js';
+import { runGeneration } from '../../src/adapters/generation.js';
+import { toCliError } from '../../src/aep/errors.js';
 import ApxGenerateSelector from '../../src/commands/apx/generate/selector.js';
 
 describe('core errors at the CLI boundary', () => {
@@ -19,7 +20,15 @@ describe('core errors at the CLI boundary', () => {
     process.exitCode = exitCode;
   });
 
-  for (const code of ['duplicate-path', 'file-exists', 'write-failed', 'template-missing', 'template-empty'] as const) {
+  for (const code of [
+    'duplicate-path',
+    'file-exists',
+    'write-failed',
+    'template-missing',
+    'template-empty',
+    'invalid-identifier',
+    'path-outside-output',
+  ] as const) {
     it(`keeps ${code} as a plain Error with the original message`, () => {
       const error = toCliError(new ApxError(code, 'original message', { internal: 'data' }));
       expect(error.name).to.equal('Error');
@@ -56,7 +65,14 @@ describe('core errors at the CLI boundary', () => {
   it('lets core handle describe conversion errors', async () => {
     let caught: unknown;
     try {
-      await describeTargetForCli({ describeSObject: sinon.stub().resolves(undefined) }, 'Account');
+      await runGeneration(generateSelector, {
+        'target-org': {
+          refreshAuth: sinon.stub().resolves(),
+          getConnection: sinon.stub().returns({ describeSObject: sinon.stub().resolves(undefined) }),
+        },
+        sobject: 'Account',
+        fflib: true,
+      });
     } catch (error) {
       caught = error;
     }

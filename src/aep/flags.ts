@@ -41,6 +41,12 @@ export const apiVersionFlag = Flags.orgApiVersion({
   summary: messages.getMessage('flags.api-version.summary'),
 });
 
+export const generationApiVersionFlag = Flags.orgApiVersion({
+  char: 'a',
+  summary: messages.getMessage('flags.generation-api-version.summary'),
+  description: messages.getMessage('flags.generation-api-version.description'),
+});
+
 export const outputPathFlag = Flags.directory({
   char: 'p',
   exists: false,
@@ -55,6 +61,16 @@ export const prefixFlag = Flags.string({
 export const classNameFlag = Flags.string({
   char: 'c',
   summary: messages.getMessage('flags.class-name.summary'),
+});
+
+export const actionClassNameFlag = Flags.string({
+  char: 'c',
+  summary: messages.getMessage('flags.action-class-name.summary'),
+});
+
+export const criteriaClassNameFlag = Flags.string({
+  char: 'c',
+  summary: messages.getMessage('flags.criteria-class-name.summary'),
 });
 
 export const selectorClassNameFlag = Flags.string({
@@ -125,6 +141,11 @@ export const unitOfWorkToggleFlag = Flags.boolean({
 export const dryRunFlag = Flags.boolean({
   default: false,
   summary: messages.getMessage('flags.dry-run.summary'),
+});
+
+export const manifestDryRunFlag = Flags.boolean({
+  default: false,
+  summary: messages.getMessage('flags.manifest-dry-run.summary'),
 });
 
 export const classesFlag = Flags.boolean({

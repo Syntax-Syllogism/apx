@@ -1,18 +1,17 @@
-import { dead, renderDeadCodeReport, resolveOutputBase, type DeadCodeResult } from '@syntax-syllogism/apx-core';
+import { dead, renderDeadCodeReportBlocks, resolveOutputBase, type DeadCodeResult } from '@syntax-syllogism/apx-core';
 import { Messages } from '@salesforce/core';
 import { ApxCommand } from '../../aep/apxCommand.js';
 import { parseOptionsForCli, writeDeadCodeManifestForCli } from '../../aep/errors.js';
 import { toOptions } from '../../adapters/options.js';
-import { splitDeadReport } from '../../adapters/dead.js';
 
 import {
   apiVersionFlag,
   classesFlag,
   deadOnlyFlag,
   destructiveManifestFlag,
-  dryRunFlag,
   ignoreFlag,
   includeSuppressedFlag,
+  manifestDryRunFlag,
   outputPathFlag,
   targetOrgFlag,
 } from '../../aep/flags.js';
@@ -33,7 +32,7 @@ export default class ApxDead extends ApxCommand<DeadCodeResult> {
     ignore: ignoreFlag,
     'api-version': apiVersionFlag,
     'output-path': outputPathFlag,
-    'dry-run': dryRunFlag,
+    'dry-run': manifestDryRunFlag,
   };
 
   public async run(): Promise<DeadCodeResult> {
@@ -54,13 +53,13 @@ export default class ApxDead extends ApxCommand<DeadCodeResult> {
       : analysis;
 
     if (!this.jsonEnabled()) {
-      const report = renderDeadCodeReport(result, {
+      const blocks = renderDeadCodeReportBlocks(result, {
         includeSuppressed: options.includeSuppressed,
         deadOnly: options.deadOnly,
         username: org.getUsername(),
       });
-      for (const block of splitDeadReport(report)) {
-        if (block.warning) this.warn(block.text);
+      for (const block of blocks) {
+        if (block.kind === 'warning') this.warn(block.text);
         else this.log(block.text);
       }
     }

@@ -30,7 +30,7 @@ export const promptTriggerOperation = (): Promise<(typeof TRIGGER_OPERATION_OPTI
     choices: TRIGGER_OPERATION_OPTIONS.map((value) => ({ name: value, value })),
   });
 
-type ArtifactGroup = 'selector' | 'domain' | 'unitOfWork';
+export type ArtifactGroup = 'selector' | 'domain' | 'unitOfWork';
 
 export const promptArtifactGroups = async (
   current: Partial<Record<ArtifactGroup, boolean>>,
@@ -49,11 +49,15 @@ export const promptArtifactGroups = async (
   for (const choice of choices) {
     if (locked.has(choice.value)) choice.disabled = 'provided on command line';
   }
+  // Inquirer excludes disabled choices from the submitted selection.
+  const hasLockedSelection = choices.some(({ checked, value }) => checked && locked.has(value));
+  const validate = (values: readonly ArtifactGroup[]): true | string =>
+    hasLockedSelection || values.some((value) => !locked.has(value)) || errorMessage;
   const selected = await promptRuntime.checkbox({
     message: 'Which artifact groups?',
     choices,
-    validate: (values) => values.length > 0 || errorMessage,
+    validate: (selection) => validate(selection.map(({ value }) => value)),
   });
-  if (!selected.length) throw new SfError(errorMessage);
+  if (validate(selected) !== true) throw new SfError(errorMessage);
   return selected;
 };

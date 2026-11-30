@@ -1,7 +1,7 @@
 {
   "name": "@syntax-syllogism/apx",
   "description": "a sf cli plugin for Apex Enterprise Patterns (fflib/at4dx) code generation",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "packageManager": "yarn@1.22.22",
   "repository": {
     "type": "git",
@@ -13,24 +13,29 @@
   "homepage": "https://github.com/Syntax-Syllogism/apx#readme",
   "dependencies": {
     "@inquirer/prompts": "^7.10.1",
-    "@oclif/core": "^4",
-    "@salesforce/core": "^8",
-    "@salesforce/sf-plugins-core": "^12",
-    "@syntax-syllogism/apx-core": "0.3.1"
+    "@oclif/core": "^5",
+    "@salesforce/core": "^9",
+    "@salesforce/sf-plugins-core": "^13",
+    "@syntax-syllogism/apx-core": "0.4.0"
   },
   "devDependencies": {
     "@commitlint/cli": "^17.8.1",
     "@commitlint/config-conventional": "^17.8.1",
     "@oclif/plugin-command-snapshot": "^5.4.0",
-    "@salesforce/cli-plugins-testkit": "^5.3.76",
     "@salesforce/dev-scripts": "^10",
-    "@syntax-syllogism/docs-theme": "^0.4.0",
+    "@types/chai": "^4.3.14",
+    "@types/mocha": "^10.0.6",
+    "@types/node": "^22",
+    "@types/sinon": "^10.0.20",
     "c8": "^11.0.0",
+    "chai": "^4.3.10",
     "eslint-plugin-sf-plugin": "^1.18.6",
     "husky": "^9.1.7",
     "lint-staged": "15",
     "markdownlint-cli2": "^0.23.3",
+    "mocha": "^10.4.0",
     "oclif": "^4.24.0",
+    "sinon": "^17.0.2",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"
   },
@@ -95,9 +100,8 @@
     "clean-all": "sf-clean all",
     "compile": "wireit",
     "docs": "sf-docs",
-    "docs:cli-reference": "ss-docs-cli-reference",
+    "docs:cli-reference": "node scripts/cli-reference.mjs",
     "format": "wireit",
-    "link-check": "wireit",
     "lint": "wireit",
     "lint:md": "markdownlint-cli2 \"./**/*.md\" \"#docs-site/node_modules/**\" \"#docs-site/dist/**\" \"#docs-site/.astro/**\"",
     "lint:md:fix": "markdownlint-cli2 --fix \"./**/*.md\"",
@@ -105,10 +109,8 @@
     "prepack": "sf-prepack",
     "prepare": "husky",
     "test": "wireit",
-    "test:nuts": "mocha \"**/*.nut.ts\" --slow 4500 --timeout 600000 --parallel",
-    "test:nuts:cov": "c8 --check-coverage false mocha \"**/*.nut.ts\" --slow 4500 --timeout 600000 --parallel",
     "test:only": "wireit",
-    "version": "oclif readme && ss-docs-cli-reference"
+    "version": "oclif readme && node scripts/cli-reference.mjs"
   },
   "publishConfig": {
     "access": "public",
@@ -135,7 +137,10 @@
         "*.tsbuildinfo",
         "oclif.manifest.json"
       ],
-      "clean": "if-file-deleted"
+      "clean": "if-file-deleted",
+      "packageLocks": [
+        "yarn.lock"
+      ]
     },
     "format": {
       "command": "prettier --write \"+(src|test|schemas)/**/*.+(ts|js|json)|command-snapshot.json\"",
@@ -162,17 +167,23 @@
     "test:compile": {
       "command": "tsc -p \"./test\" --pretty",
       "files": [
+        "src/**/*.ts",
         "test/**/*.ts",
         "**/tsconfig.json"
       ],
-      "output": []
+      "output": [],
+      "packageLocks": [
+        "yarn.lock"
+      ]
     },
     "test": {
       "dependencies": [
         "test:compile",
         "test:only",
         "test:cli-reference",
-        "lint"
+        "lint",
+        "test:deprecation-policy",
+        "test:readme"
       ]
     },
     "test:only": {
@@ -185,13 +196,19 @@
         "src/**/*.ts",
         "**/tsconfig.json",
         ".mocha*",
-        "!*.nut.ts",
-        ".nycrc"
+        "package.json",
+        "messages/**",
+        "command-snapshot.json",
+        "test/fixtures/**",
+        ".c8rc.json"
       ],
-      "output": []
+      "output": [],
+      "packageLocks": [
+        "yarn.lock"
+      ]
     },
     "test:cli-reference": {
-      "command": "ss-docs-cli-reference --check",
+      "command": "node scripts/cli-reference.mjs --check",
       "dependencies": [
         "compile"
       ],
@@ -199,45 +216,31 @@
         "lib/**",
         "messages/**",
         "docs/cli-reference.md",
-        "package.json"
-      ],
-      "output": []
-    },
-    "test:command-reference": {
-      "command": "node --loader ts-node/esm --no-warnings=ExperimentalWarning \"./bin/dev.js\" commandreference:generate --erroronwarnings",
-      "files": [
-        "src/**/*.ts",
-        "messages/**",
-        "package.json"
-      ],
-      "output": [
-        "tmp/root"
+        "package.json",
+        "scripts/cli-reference.mjs",
+        "docs-site/package-lock.json"
       ]
     },
     "test:deprecation-policy": {
-      "command": "node --loader ts-node/esm --no-warnings=ExperimentalWarning \"./bin/dev.js\" snapshot:compare",
+      "command": "node bin/dev.js snapshot compare",
       "files": [
-        "src/**/*.ts"
+        "bin/dev.js",
+        "src/**/*.ts",
+        "command-snapshot.json"
       ],
       "output": [],
       "dependencies": [
         "compile"
       ]
     },
-    "test:json-schema": {
-      "command": "node --loader ts-node/esm --no-warnings=ExperimentalWarning \"./bin/dev.js\" schema:compare",
-      "files": [
-        "src/**/*.ts",
-        "schemas"
+    "test:readme": {
+      "command": "node scripts/check-readme.mjs",
+      "dependencies": [
+        "compile"
       ],
-      "output": []
-    },
-    "link-check": {
-      "command": "node -e \"process.exit(process.env.CI ? 0 : 1)\" || linkinator \"**/*.md\" --skip \"CHANGELOG.md|node_modules|test/|confluence.internal.salesforce.com|my.salesforce.com|%s\" --markdown --retry --directory-listing --verbosity error",
       "files": [
-        "./*.md",
-        "./!(CHANGELOG).md",
-        "messages/**/*.md"
+        "README.md",
+        "scripts/check-readme.mjs"
       ],
       "output": []
     }

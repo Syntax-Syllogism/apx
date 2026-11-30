@@ -61,7 +61,7 @@ Write a destructive-changes manifest for the classes found. Does not modify the 
 
 #### `--dry-run`
 
-Render and validate generation output without writing files.
+Report the destructive manifest paths without writing files.
 
 #### `--ignore` `<value>...`
 
@@ -99,8 +99,14 @@ Classes referenced only by their own tests are paired with those tests so both a
 together. When a test also covers surviving code, the class and its test are both retained
 and reported, because removing the class without its test would break the deployment.
 
-Recognised entry points (@AuraEnabled, @InvocableMethod, @RestResource, global,
-webservice, Batchable, Schedulable, Queueable) and test classes are suppressed by default.
+Test classes and recognized entry points are suppressed by default. Entry points include
+@RestResource and global classes, webservice methods, and members annotated with
+@AuraEnabled, @InvocableMethod, @RemoteAction, @NamespaceAccessible, @InvocableVariable,
+@HttpGet, @HttpPost, @HttpPut, @HttpPatch, or @HttpDelete.
+Classes implementing Database.Batchable, System.Schedulable, System.Queueable,
+Messaging.InboundEmailHandler, System.Callable, Process.Plugin, Auth.RegistrationHandler,
+Database.RaisesPlatformEvents, System.Comparator, System.Iterable, or System.Iterator
+are also suppressed.
 
 Class names held as strings outside the known binding objects -- Type.forName,
 System.schedule from anonymous Apex, bespoke config tables -- remain invisible. Always
@@ -132,7 +138,7 @@ Write a manifest for unreferenced classes only, excluding test-only groups:
 sf apx dead --target-org myOrg --classes --destructive-manifest --dead-only
 ```
 
-_See code: [src/commands/apx/dead.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.4.2/src/commands/apx/dead.ts)_
+_See code: [src/commands/apx/dead.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.5.0/src/commands/apx/dead.ts)_
 
 ## `sf apx generate`
 
@@ -224,7 +230,7 @@ Generate selector, domain, and unit-of-work in AT4DX style:
 sf apx generate --target-org myOrg --sobject Account --selector --domain --unit-of-work --at4dx
 ```
 
-_See code: [src/commands/apx/generate.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.4.2/src/commands/apx/generate.ts)_
+_See code: [src/commands/apx/generate.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.5.0/src/commands/apx/generate.ts)_
 
 ## `sf apx generate action`
 
@@ -240,13 +246,13 @@ sf apx generate action [--json] [--flags-dir <value>] [-s <value>] [-c <value>] 
 
 #### `-a, --api-version` `<value>`
 
-Override the API version used for the org connection.
+API version to use for generated Apex metadata.
 
-Override the api version used for api requests made by this command
+Sets the apiVersion written to the generated metadata files. Without this flag, apx uses the target org's API version when an org is connected, otherwise its built-in default.
 
 #### `-c, --class-name` `<value>`
 
-Selector method-injection class name.
+Name of the trigger action class to generate.
 
 #### `-i, --interactive`
 
@@ -306,7 +312,7 @@ Generate action artifacts with defaults:
 sf apx generate action -s Account -c DefaultAccountSloganBasedOnNameAction
 ```
 
-_See code: [src/commands/apx/generate/action.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.4.2/src/commands/apx/generate/action.ts)_
+_See code: [src/commands/apx/generate/action.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.5.0/src/commands/apx/generate/action.ts)_
 
 ## `sf apx generate criteria`
 
@@ -322,13 +328,13 @@ sf apx generate criteria [--json] [--flags-dir <value>] [-s <value>] [-c <value>
 
 #### `-a, --api-version` `<value>`
 
-Override the API version used for the org connection.
+API version to use for generated Apex metadata.
 
-Override the api version used for api requests made by this command
+Sets the apiVersion written to the generated metadata files. Without this flag, apx uses the target org's API version when an org is connected, otherwise its built-in default.
 
 #### `-c, --class-name` `<value>`
 
-Selector method-injection class name.
+Name of the trigger criteria class to generate.
 
 #### `-i, --interactive`
 
@@ -388,7 +394,7 @@ Generate criteria artifacts with defaults:
 sf apx generate criteria -s Account -c AccountNameContainsFishCriteria
 ```
 
-_See code: [src/commands/apx/generate/criteria.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.4.2/src/commands/apx/generate/criteria.ts)_
+_See code: [src/commands/apx/generate/criteria.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.5.0/src/commands/apx/generate/criteria.ts)_
 
 ## `sf apx generate domain`
 
@@ -464,7 +470,7 @@ Generate AT4DX domain files:
 sf apx generate domain --target-org myOrg --sobject Account --at4dx
 ```
 
-_See code: [src/commands/apx/generate/domain.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.4.2/src/commands/apx/generate/domain.ts)_
+_See code: [src/commands/apx/generate/domain.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.5.0/src/commands/apx/generate/domain.ts)_
 
 ## `sf apx generate selector`
 
@@ -546,7 +552,7 @@ Generate fflib selector files with a prefix:
 sf apx generate selector --target-org myOrg --sobject Property__c --fflib --prefix foobar
 ```
 
-_See code: [src/commands/apx/generate/selector.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.4.2/src/commands/apx/generate/selector.ts)_
+_See code: [src/commands/apx/generate/selector.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.5.0/src/commands/apx/generate/selector.ts)_
 
 ## `sf apx generate selector field-injection`
 
@@ -616,7 +622,7 @@ Generate field-injection metadata:
 sf apx generate selector field-injection -s Account --fields Name,Industry
 ```
 
-_See code: [src/commands/apx/generate/selector/field-injection.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.4.2/src/commands/apx/generate/selector/field-injection.ts)_
+_See code: [src/commands/apx/generate/selector/field-injection.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.5.0/src/commands/apx/generate/selector/field-injection.ts)_
 
 ## `sf apx generate selector method`
 
@@ -632,9 +638,9 @@ sf apx generate selector method [--json] [--flags-dir <value>] [-s <value>] [-c 
 
 #### `-a, --api-version` `<value>`
 
-Override the API version used for the org connection.
+API version to use for generated Apex metadata.
 
-Override the api version used for api requests made by this command
+Sets the apiVersion written to the generated metadata files. Without this flag, apx uses the target org's API version when an org is connected, otherwise its built-in default.
 
 #### `-c, --class-name` `<value>`
 
@@ -684,7 +690,7 @@ Generate selector method scaffolding:
 sf apx generate selector method -c SelectBySloganMethod --sobject-selector-class-name AccountsSelector -s Account
 ```
 
-_See code: [src/commands/apx/generate/selector/method.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.4.2/src/commands/apx/generate/selector/method.ts)_
+_See code: [src/commands/apx/generate/selector/method.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.5.0/src/commands/apx/generate/selector/method.ts)_
 
 ## `sf apx generate service`
 
@@ -700,9 +706,9 @@ sf apx generate service [--json] [--flags-dir <value>] [-o <value>] [--service-b
 
 #### `-a, --api-version` `<value>`
 
-Override the API version used for the org connection.
+API version to use for generated Apex metadata.
 
-Override the api version used for api requests made by this command
+Sets the apiVersion written to the generated metadata files. Without this flag, apx uses the target org's API version when an org is connected, otherwise its built-in default.
 
 #### `-i, --interactive`
 
@@ -760,7 +766,7 @@ Generate an AT4DX service set:
 sf apx generate service --target-org myOrg --service-basename LimitMonitors --at4dx
 ```
 
-_See code: [src/commands/apx/generate/service.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.4.2/src/commands/apx/generate/service.ts)_
+_See code: [src/commands/apx/generate/service.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.5.0/src/commands/apx/generate/service.ts)_
 
 ## `sf apx generate unitofwork`
 
@@ -840,4 +846,4 @@ Generate AT4DX unit-of-work binding:
 sf apx generate unitofwork --target-org myOrg --sobject Account --at4dx
 ```
 
-_See code: [src/commands/apx/generate/unitofwork.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.4.2/src/commands/apx/generate/unitofwork.ts)_
+_See code: [src/commands/apx/generate/unitofwork.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.5.0/src/commands/apx/generate/unitofwork.ts)_

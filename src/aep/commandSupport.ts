@@ -28,7 +28,7 @@ type InteractiveMetadata = {
 
 type InteractiveRawToken = { type?: string; flag?: string };
 
-type InteractiveParse<T extends Record<string, unknown>> = {
+export type InteractiveParse<T extends Record<string, unknown>> = {
   flags: T;
   metadata?: InteractiveMetadata;
   raw?: InteractiveRawToken[];

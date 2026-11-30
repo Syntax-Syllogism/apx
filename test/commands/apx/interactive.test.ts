@@ -7,7 +7,7 @@ import { Org, SfProject } from '@salesforce/core';
 import { SfCommand } from '@salesforce/sf-plugins-core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { promptRuntime } from '../../../src/aep/prompting.js';
+import { promptRuntime, type ArtifactGroup } from '../../../src/aep/prompting.js';
 
 import ApxGenerate from '../../../src/commands/apx/generate.js';
 import ApxGenerateAction from '../../../src/commands/apx/generate/action.js';
@@ -64,8 +64,9 @@ const promptAnswer = (message: string, outputPath: string, commandName: string):
 const stubInteractiveInputs = (
   outputPath: string,
   commandName: string,
-  apiVersionDefaults: Array<string | undefined>
-): void => {
+  apiVersionDefaults: Array<string | undefined>,
+  selectedGroups: ArtifactGroup[]
+) => {
   sinon.stub(promptRuntime, 'input').callsFake(({ message, default: defaultValue }) => {
     if (message === 'API version') apiVersionDefaults.push(defaultValue);
     return cancelable(promptAnswer(message, outputPath, commandName));
@@ -74,8 +75,8 @@ const stubInteractiveInputs = (
     if (message === 'Flavor') return cancelable('at4dx');
     return cancelable('Before_Insert');
   });
-  sinon.stub(promptRuntime, 'checkbox').callsFake(() => cancelable(['selector', 'domain', 'unitOfWork']));
   sinon.stub(promptRuntime, 'confirm').callsFake(() => cancelable(false));
+  return sinon.stub(promptRuntime, 'checkbox').callsFake(() => cancelable(selectedGroups));
 };
 
 const stubOrg = (): void => {
@@ -93,8 +94,12 @@ const stubOrg = (): void => {
 
 const runInteractive = async (
   commandCase: (typeof commands)[number],
-  confirmed: boolean
-): Promise<{ result: AepCommandResult; projectDir: string; apiVersionDefaults: Array<string | undefined> }> => {
+  confirmed: boolean,
+  {
+    args,
+    selectedGroups = ['selector', 'domain', 'unitOfWork'],
+  }: { args?: string[]; selectedGroups?: ArtifactGroup[] } = {}
+) => {
   const projectDir = mkdtempSync(join(tmpdir(), 'apx-interactive-command-'));
   const outputPath = 'generated';
   const apiVersionDefaults: Array<string | undefined> = [];
@@ -103,18 +108,24 @@ const runInteractive = async (
     retrieveSfProjectJson: sinon.stub().resolves({ read: sinon.stub().resolves({ sourceApiVersion: '61.0' }) }),
   } as unknown as SfProject);
   stubOrg();
-  stubInteractiveInputs(outputPath, commandCase.name, apiVersionDefaults);
+  const checkbox = stubInteractiveInputs(outputPath, commandCase.name, apiVersionDefaults, selectedGroups);
   sinon.stub(SfCommand.prototype, 'confirm').resolves(confirmed);
-  sinon.stub(commandCase.command.prototype as unknown as Record<string, unknown>, 'parse').resolves({
-    flags: { interactive: true, json: true, 'api-version': '59.0' },
-    metadata: { flags: { 'api-version': { setFromDefault: true } } },
-    raw: [],
-  } as never);
+  if (!args) {
+    sinon.stub(commandCase.command.prototype as unknown as Record<string, unknown>, 'parse').resolves({
+      flags: { interactive: true, json: true, 'api-version': '59.0' },
+      metadata: { flags: { 'api-version': { setFromDefault: true } } },
+      raw: [],
+    } as never);
+  }
 
   const ttyDescriptor = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
   Object.defineProperty(process.stdin, 'isTTY', { configurable: true, value: true });
   try {
-    return { result: await commandCase.command.run(['--interactive']), projectDir, apiVersionDefaults };
+    const result: AepCommandResult = await commandCase.command.run(['-i', ...(args ?? [])]);
+    return { result, projectDir, apiVersionDefaults, checkbox };
+  } catch (error) {
+    await rm(projectDir, { recursive: true, force: true });
+    throw error;
   } finally {
     if (ttyDescriptor) Object.defineProperty(process.stdin, 'isTTY', ttyDescriptor);
     else delete (process.stdin as unknown as { isTTY?: boolean }).isTTY;
@@ -145,4 +156,45 @@ describe('interactive generation commands', () => {
       await rm(projectDir, { recursive: true, force: true });
     });
   }
+
+  for (const { flag, group, binding } of [
+    { flag: '-r', group: 'selector', binding: 'Selector' },
+    { flag: '-d', group: 'domain', binding: 'Domain' },
+    { flag: '-u', group: 'unitOfWork', binding: 'UnitOfWork' },
+  ]) {
+    it(`locks ${group} when supplied as ${flag} and generates it when no other group is selected`, async () => {
+      const { result, projectDir, checkbox } = await runInteractive(commands[0], true, {
+        args: [flag],
+        selectedGroups: [],
+      });
+      try {
+        expect(checkbox.calledOnce).to.equal(true);
+        const config = checkbox.firstCall.args[0];
+        expect(config.choices).to.deep.include({
+          name: group === 'unitOfWork' ? 'unit-of-work' : group,
+          value: group,
+          checked: true,
+          disabled: 'provided on command line',
+        });
+        expect(config.validate?.([])).to.equal(true);
+        const bindings = result.created.filter((filePath) => filePath.includes('ApplicationFactory_'));
+        expect(bindings).to.have.length(1);
+        expect(bindings[0]).to.include(`ApplicationFactory_${binding}Binding.Account.md-meta.xml`);
+      } finally {
+        await rm(projectDir, { recursive: true, force: true });
+      }
+    });
+  }
+
+  it('skips unlocked artifact groups deselected at the checkbox', async () => {
+    const { result, projectDir } = await runInteractive(commands[0], true, { selectedGroups: ['selector'] });
+    try {
+      expect(result.created.some((filePath) => filePath.endsWith('AccountsSelector.cls'))).to.equal(true);
+      expect(
+        result.created.some((filePath) => /ApplicationFactory_(Domain|UnitOfWork)Binding/.test(filePath))
+      ).to.equal(false);
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  });
 });

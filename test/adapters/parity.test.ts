@@ -31,6 +31,7 @@ const CLI_ONLY_FLAGS = new Set(['interactive', 'dry-run', 'target-org', 'at4dx',
 const flagFor = (key: string): string[] => (key === 'flavor' ? ['at4dx', 'fflib'] : [optionFlag(key)]);
 
 describe('core descriptor ↔ CLI flag parity', () => {
+  // The deprecation-policy gate also compares the built CLI flag names against this snapshot.
   it('has one descriptor for every command in the snapshot', () => {
     const snapshot = JSON.parse(readFileSync('command-snapshot.json', 'utf8')) as Array<{ command: string }>;
     expect(commandDescriptors.map(({ cliId }) => cliId).sort()).to.deep.equal(

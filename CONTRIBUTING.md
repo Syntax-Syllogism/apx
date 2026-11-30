@@ -9,11 +9,13 @@ Thanks for helping out. apx is an open-source Salesforce CLI plugin, and we welc
 3. **Send a pull request.**
    - Fork the repository and create a branch.
    - Write clear code and tests.
-   - Make sure the tests pass (`npm test`).
+   - Make sure the tests pass (`yarn test`).
    - Open a pull request that describes your change.
 
 ## Development setup
 
+Install, build, and test the plugin with Yarn without a registry token. For docs-site work and the CLI reference
+check, configure a GitHub Packages read token for npm and run `npm --prefix docs-site ci`.
 See the [README](README.md#build).
 
 ## Code of Conduct

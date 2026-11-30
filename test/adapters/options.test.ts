@@ -6,11 +6,8 @@ import {
   generateCriteria,
   generateSelector,
   generateSelectorFieldInjection,
-  renderDeadCodeReport,
-  type DeadCodeResult,
 } from '@syntax-syllogism/apx-core';
 import { expect } from 'chai';
-import { splitDeadReport } from '../../src/adapters/dead.js';
 import { optionFlag, toOptions } from '../../src/adapters/options.js';
 import { parseOptionsForCli } from '../../src/aep/errors.js';
 
@@ -120,44 +117,4 @@ describe('CLI option adapters', () => {
       expect(error.message).to.include(message);
     });
   }
-});
-
-describe('splitDeadReport', () => {
-  const result = (overrides: Partial<DeadCodeResult> = {}): DeadCodeResult =>
-    ({
-      scanned: 1,
-      rounds: 2,
-      dead: [{ id: 'a', name: 'A', round: 1, reason: 'no references', referrers: [] }],
-      testOnly: [],
-      testOfDead: [],
-      retained: [],
-      suppressed: [],
-      withoutSymbolTable: 1,
-      bindingSources: [{ object: 'di_Binding__mdt', available: false, recordCount: 0 }],
-      ...overrides,
-    } as unknown as DeadCodeResult);
-
-  it('keeps multi-line warnings whole and logs every other line', () => {
-    const blocks = splitDeadReport(renderDeadCodeReport(result()));
-    const warnings = blocks.filter(({ warning }) => warning).map(({ text }) => text);
-    expect(warnings).to.have.length(3);
-    expect(warnings[0]).to.match(/^No AT4DX binding objects/);
-    expect(warnings[1]).to.match(/^Class names held as strings[\s\S]*before deleting\.$/);
-    expect(warnings[2]).to.match(/^1 classes have no symbol table[\s\S]*naming convention alone\.$/);
-    const logged = blocks.filter(({ warning }) => !warning).map(({ text }) => text);
-    expect(logged[0]).to.equal('Binding sources consulted:');
-    expect(logged).to.include('DEAD');
-    expect(logged.at(-1)).to.match(/^Scanned 1 classes/);
-    expect(logged.some((line) => line.startsWith('Warning: '))).to.equal(false);
-  });
-
-  it('ends the warnings at the summary when there are no tables', () => {
-    const blocks = splitDeadReport(renderDeadCodeReport(result({ dead: [], withoutSymbolTable: 0 })));
-    expect(blocks.filter(({ warning }) => warning)).to.have.length(2);
-    expect(blocks.at(-2))
-      .to.include({ warning: false })
-      .and.to.have.property('text')
-      .that.match(/^Scanned 1 classes/);
-    expect(blocks.at(-1)).to.deep.equal({ warning: false, text: 'No dead classes found.' });
-  });
 });

@@ -3,7 +3,7 @@ title: Plugin architecture
 description: Ownership and compatibility boundaries between the APX CLI plugin and apx-core.
 ---
 
-The APX plugin pins `@syntax-syllogism/apx-core` to exactly `0.3.0`. Each command is a thin adapter over one of core's use cases: flags → options → use case → core renderer. Core owns the shared generation and dead-code functionality, option schemas and validation, and user-facing result text; this repository owns the Salesforce CLI interface.
+The APX plugin uses the exact version of `@syntax-syllogism/apx-core` pinned in `package.json`. Each command adapts Salesforce CLI flags to a core use case and presents the rendered result. Core owns generation, dead-code analysis, option schemas, validation, and result text. This repository owns the Salesforce CLI interface.
 
 ## Where changes belong
 
@@ -15,7 +15,7 @@ The APX plugin pins `@syntax-syllogism/apx-core` to exactly `0.3.0`. Each comman
 | Class inventory, binding scans, dependency graph, entry-point detection, classification, and destructive manifest rendering/writing      | `apx-core`                                             |
 | Flag → option mapping, connection selection, dry-run mapping, and CLI output routing                                                     | `src/adapters/` and `src/commands/apx/`                |
 | Salesforce CLI flags and message loading                                                                                                 | `src/aep/flags.ts` and `messages/`                     |
-| Interactive input, confirmation, TTY checks, and CLI required-input checks                                                               | `src/aep/prompting.ts` and `src/aep/commandSupport.ts` |
+| Interactive input, confirmation, TTY checks, and CLI required-input checks                                                               | `src/aep/interactive.ts`, `src/aep/prompting.ts`, and `src/aep/commandSupport.ts` |
 | Core error translation and compatibility wrappers                                                                                        | `src/aep/apxCommand.ts` and `src/aep/errors.ts`        |
 
 The former plugin directories `src/aep/{describe,engine,model,naming,paths,plan,templates}` and `src/dead/` have been removed. Change shared behavior in core, release it, and deliberately upgrade the plugin's exact dependency pin and lockfile. The core package's README describes its public exports; templates are internal to core.
@@ -35,14 +35,14 @@ Core validates options with zod. `parseOptionsForCli` turns the first validation
 - `withCliDescribeErrors` wraps the connection passed to a use case, captures `describeSObject` failures, and rethrows the original Salesforce API failure, including `NOT_FOUND` payloads, because core's not-found error omits the original cause. Successful describe conversion still runs in core.
 - `writeDeadCodeManifestForCli` unwraps core's `write-failed` cause so manifest filesystem failures retain their previous CLI error details.
 
-Keep these adapters in mind when upgrading core; removing them requires checking human and JSON error compatibility. `apx dead` runs core's `dead` use case, writes the manifest with `writeDeadCodeManifest` unless `--dry-run` is set, and prints `renderDeadCodeReport`. `splitDeadReport` (`src/adapters/dead.ts`) sends the report's warnings to `this.warn` (stderr) and every other line to `this.log`; tables use core's plain-text layout. Its safety rules are described in [Dead-code analysis](dead-code.md).
+Keep these adapters in mind when upgrading core; removing them requires checking human and JSON error compatibility. `apx dead` (`src/commands/apx/dead.ts`) runs core's `dead` use case. With `--destructive-manifest` it writes the manifest through `writeDeadCodeManifestForCli`, and `--dry-run` passes through so nothing is written. Human output comes from core's typed `renderDeadCodeReportBlocks`: each block's `kind` picks the channel, so `warning` blocks go to `this.warn` (stderr) and every other block goes to `this.log`. The plugin does not parse report text. Its safety rules are described in [Dead-code analysis](dead-code.md).
 
 ## Compatibility checks
 
 The plugin retains golden-plan and formatting tests in `test/aep/planBuilders.test.ts` and `test/aep/apexFormatting.test.ts`, with unchanged fixtures under `test/fixtures/aep/golden/`. Domain unit tests for naming, templates, the engine, and classification live in core.
 
-Plugin boundary coverage includes `test/adapters/` for option mapping, validation text, report splitting and descriptor/flag parity, `test/commands/apx/core-cutover.test.ts` for auth/connection ordering and API versions, `test/aep/errors.test.ts` for CLI error translation, command tests under `test/commands/apx/`, and interactive tests. Run the relevant tests for a boundary change and `yarn test` for the plugin gate. For command/help changes, `yarn version` regenerates README and CLI references; `yarn docs:cli-reference` regenerates only the [CLI reference](cli-reference.md).
+Plugin boundary coverage includes `test/adapters/` for option mapping and descriptor/flag parity, `test/commands/apx/core-cutover.test.ts` for auth/connection ordering and API versions, `test/aep/errors.test.ts` for CLI error translation, `test/commands/apx/dead.test.ts` for dead-report routing, command tests under `test/commands/apx/`, and interactive tests. Run the relevant tests for a boundary change and `yarn test` for the plugin gate. `yarn test` also runs the command-snapshot check and the README drift check. For command/help changes, `yarn run version` regenerates README and CLI references, and `yarn docs:cli-reference` regenerates only the [CLI reference](cli-reference.md). Both need docs-site installed (`npm --prefix docs-site ci`).
 
-The NUTs (`NUT_AEP_ENABLE=true yarn test:nuts`) exercise the org-free generators through `bin/run.js` and need no org. Before/after human and JSON comparisons of the org-backed commands and a linked-plugin smoke test require an authenticated test org. These checks were skipped during the unattended cutovers and remain recorded in the work items; automated tests do not establish live-org parity.
+The `sf-smoke-tests` project runs end-to-end and live-org checks of the installed plugin. This repository runs unit and command-level tests with stubbed connections, and CI smoke-tests the built CLI with `node bin/run.js apx --help` to catch command-loading failures.
 
-The scoped registry mapping in `.npmrc` supports the GitHub Packages-only docs theme. The core lockfile entry uses public npm. When upgrading core, use a temporary public npm scoped-registry override for that dependency operation, as documented in `.npmrc`, and retain the docs-theme mapping.
+The repository root has no `.npmrc`, so installing, building, and testing the plugin resolves `@syntax-syllogism/apx-core` from public npm and needs no registry token. The docs theme (`@syntax-syllogism/docs-theme`) is a dependency of `docs-site` only. `docs-site/.npmrc` maps the `@syntax-syllogism` scope to GitHub Packages, so installing the docs site needs a read token. The CLI reference check runs in CI's `docs` job with `APX_REQUIRE_CLI_REFERENCE=1`, and is skipped locally when docs-site is not installed.

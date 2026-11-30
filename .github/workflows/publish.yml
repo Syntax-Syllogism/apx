@@ -33,17 +33,6 @@ jobs:
           registry-url: https://registry.npmjs.org
           cache: yarn
 
-      # docs-theme (devDependency) lives on GitHub Packages, and the project
-      # .npmrc maps the @syntax-syllogism scope there. Append its token to the
-      # user config so the install authenticates without disturbing the npmjs
-      # publish auth that setup-node wrote to the same file. setup-node leaves
-      # no trailing newline, so start with one or the line is glued onto its
-      # last entry and never takes effect.
-      - name: Authenticate to GitHub Packages
-        run: printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$PACKAGES_READ_TOKEN" >> "$NPM_CONFIG_USERCONFIG"
-        env:
-          PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
-
       - name: Install dependencies
         run: yarn install --frozen-lockfile
 
@@ -67,14 +56,6 @@ jobs:
       # Publish the verified tarball as-is. Passing the .tgz means npm does NOT
       # re-run prepack, so the published bytes are exactly what we inspected.
       #
-      # Auth: NODE_AUTH_TOKEN bootstraps the FIRST publish, because npm cannot
-      # attach a trusted-publisher (OIDC) config to a package that does not exist
-      # yet. Once the package exists and trusted publishing is configured on
-      # npmjs.com, delete this `env:` block and the NPM_TOKEN secret — the
-      # `id-token: write` permission above lets OIDC take over with no token.
-      # `--provenance` works either way: it signs via the OIDC id-token, which is
-      # independent of how the publish itself authenticates.
+      # npm trusted publishing uses OIDC via the id-token permission above.
       - name: Publish to npm
         run: npm publish *.tgz --access public --provenance --@syntax-syllogism:registry=https://registry.npmjs.org
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

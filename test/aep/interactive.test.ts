@@ -7,6 +7,7 @@ import {
   requireFlagValue,
   resolveFlagsInteractively,
 } from '../../src/aep/commandSupport.js';
+import { runInteractive } from '../../src/aep/interactive.js';
 import ApxGenerate from '../../src/commands/apx/generate.js';
 import ApxGenerateAction from '../../src/commands/apx/generate/action.js';
 import ApxGenerateCriteria from '../../src/commands/apx/generate/criteria.js';
@@ -74,6 +75,52 @@ describe('interactive generation support', () => {
     expect(() => requireExactlyOneFlavor({})).to.throw('--at4dx');
     expect(() => requireExactlyOneFlavor({ at4dx: true, fflib: true })).to.throw('--fflib');
     expect(() => requireExactlyOneFlavor({ at4dx: true, fflib: false })).to.not.throw();
+  });
+
+  describe('runInteractive', () => {
+    let tty: PropertyDescriptor | undefined;
+
+    beforeEach(() => {
+      tty = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+      Object.defineProperty(process.stdin, 'isTTY', { configurable: true, value: true });
+    });
+
+    afterEach(() => {
+      if (tty) Object.defineProperty(process.stdin, 'isTTY', tty);
+      else Reflect.deleteProperty(process.stdin, 'isTTY');
+    });
+
+    const setup = (confirmed: boolean, sobject?: string) => ({
+      command: { log: sinon.stub(), confirm: sinon.stub().resolves(confirmed), jsonEnabled: () => true },
+      parsed: { flags: { interactive: true, 'output-path': process.cwd(), sobject } },
+      prompts: [],
+      required: ['sobject'] as const,
+      dispatch: sinon.stub().resolves({ baseDir: 'generated', created: ['example.cls'], skipped: [] }),
+    });
+
+    it('returns the decline result without dispatching', async () => {
+      const options = setup(false);
+      expect(await runInteractive(options)).to.deep.equal({ baseDir: process.cwd(), created: [], skipped: [] });
+      expect(options.dispatch.called).to.equal(false);
+    });
+
+    it('requires values before dispatching a confirmed generation', async () => {
+      const options = setup(true);
+      let caught: unknown;
+      try {
+        await runInteractive(options);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).to.have.property('message', 'Missing required flag --sobject.');
+      expect(options.dispatch.called).to.equal(false);
+    });
+
+    it('dispatches the flags collected from prompts', async () => {
+      const options = { ...setup(true), prompts: [{ key: 'sobject', prompt: async () => 'Account' }] };
+      expect(await runInteractive(options)).to.have.property('baseDir', 'generated');
+      sinon.assert.calledOnceWithExactly(options.dispatch, { ...options.parsed.flags, sobject: 'Account' }, undefined);
+    });
   });
 
   it('allows every generate command to inspect -i before required inputs are parsed', async () => {

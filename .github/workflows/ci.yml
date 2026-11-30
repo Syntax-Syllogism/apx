@@ -1,7 +1,7 @@
 # apx CI Pipeline
 #
 # Runs deterministic checks on every pull request and push to master.
-# No Salesforce org credentials required (NUTs live separately).
+# No Salesforce org credentials required.
 
 name: CI
 
@@ -25,16 +25,54 @@ jobs:
         with:
           node-version: 22
           cache: yarn
-          registry-url: https://npm.pkg.github.com
-          scope: '@syntax-syllogism'
 
       - name: Install dependencies
         run: yarn install --frozen-lockfile
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
       - name: Build
         run: yarn build
 
+      - name: Smoke-test the built CLI
+        run: node bin/run.js apx --help
+
       - name: Test
         run: yarn test
+
+      - name: Lint Markdown
+        run: yarn lint:md
+
+  docs:
+    name: Docs checks
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: yarn
+
+      - name: Install root dependencies
+        run: yarn install --frozen-lockfile
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: '@syntax-syllogism'
+
+      - name: Install docs dependencies
+        run: npm --prefix docs-site ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+
+      - name: Build plugin
+        run: yarn build
+
+      - name: Check CLI reference
+        run: APX_REQUIRE_CLI_REFERENCE=1 node scripts/cli-reference.mjs --check
+
+      - name: Build docs site
+        run: npm --prefix docs-site run build

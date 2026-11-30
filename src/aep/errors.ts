@@ -1,12 +1,10 @@
 import { SfError, type Connection } from '@salesforce/core';
 import {
   describeError,
-  describeTarget,
   isApxError,
   writeDeadCodeManifest,
   type DeadUseCaseResult,
   type ManifestResult,
-  type SObjectDescribeView,
 } from '@syntax-syllogism/apx-core';
 
 type Describer = Pick<Connection, 'describeSObject'>;
@@ -45,9 +43,6 @@ export const withCliDescribeErrors = async <C extends Describer | undefined, T>(
     throw describeFailed ? failure : error;
   }
 };
-
-export const describeTargetForCli = (conn: Describer, sobject: string): Promise<SObjectDescribeView> =>
-  withCliDescribeErrors(conn, (connection) => describeTarget(connection, sobject));
 
 /** Manifest writes originally exposed filesystem errors directly in the CLI. */
 export const writeDeadCodeManifestForCli = async (

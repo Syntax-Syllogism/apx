@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+### Changed
+
+- Upgrade to apx-core 0.4.0, Salesforce core 9, and Salesforce plugin core 13
+- Install and test the plugin without GitHub Packages credentials (docs CI installs the docs site separately)
+- Move end-to-end coverage to the existing sf-smoke-tests project and smoke-test the built CLI in CI
+- Document the default `--api-version` used by generation commands
+
+### Fixed
+
+- Honor explicitly supplied artifact toggles during interactive generation
+- Route dead-code warnings through the CLI warning channel using apx-core's structured report
+- Check command compatibility, the generated README, and Markdown in CI
+
 ## [0.4.2] - 2026-11-29
 
 ### Added

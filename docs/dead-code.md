@@ -20,7 +20,7 @@ Use `--ignore` (repeatable) to exclude classes by name. Patterns are case-insens
 1. **Inventory.** It lists active Apex classes where `NamespacePrefix = null` and fetches their symbol tables in batches.
 2. **References.** It reads `MetadataComponentDependency` to build inbound and outbound references.
 3. **Bindings.** It reads the AT4DX binding objects and treats any class named in a binding as live: `ApplicationFactory_ServiceBinding__mdt`, `ApplicationFactory_SelectorBinding__mdt`, `ApplicationFactory_DomainBinding__mdt`, and `DomainProcessBinding__mdt`.
-4. **Suppression.** It sets aside test classes and recognized entry points: REST resources, global classes, annotated or webservice methods, and classes implementing `Database.Batchable`, `System.Schedulable`, `System.Queueable`, `Messaging.InboundEmailHandler`, `System.Callable`, `Process.Plugin`, `Auth.RegistrationHandler`, `Database.RaisesPlatformEvents`, `System.Comparator`, `Iterable`, or `Iterator`.
+4. **Suppression.** It sets aside test classes and recognized entry points, including global or `@RestResource` classes, webservice methods, and members annotated with `@AuraEnabled`, `@InvocableMethod`, `@RemoteAction`, `@NamespaceAccessible`, `@InvocableVariable`, `@HttpGet`, `@HttpPost`, `@HttpPut`, `@HttpPatch`, or `@HttpDelete`. It also sets aside classes implementing `Database.Batchable`, `System.Schedulable`, `System.Queueable`, `Messaging.InboundEmailHandler`, `System.Callable`, `Process.Plugin`, `Auth.RegistrationHandler`, `Database.RaisesPlatformEvents`, `System.Comparator`, `System.Iterable`, or `System.Iterator`.
 5. **Rounds.** It repeatedly removes classes with no inbound references, finds orphaned dependency cycles, and groups classes referenced only by their own tests.
 
 Because it works in rounds, a class that only becomes unreferenced after an earlier round is reported as a cascade. Each result shows the round, the reason, the referrers, and a DI risk when a class has an interface or base class but no matching binding.
@@ -30,7 +30,7 @@ Because it works in rounds, a class that only becomes unreferenced after an earl
 - `DEAD`: no inbound references, including classes found by cascade.
 - `TEST-ONLY`: referenced only by tests. Its tests appear as `TEST-OF-DEAD` when they can be removed with it.
 - `TEST-OF-DEAD`: a test paired with a dead or test-only class.
-- `RETAINED`: referenced by tests that also cover surviving code, so the class and the tests stay together.
+- `RETAINED`: kept because its tests also cover surviving code or because dependency data for the class is incomplete.
 - `SUPPRESSED`: a test, recognized entry point, or DI-bound class left out of the active graph.
 
 Suppression always applies. `--include-suppressed` only adds the suppressed rows to human output. It doesn't make them candidates for the dead or test-only buckets or for a destructive manifest. Those rows show a `WOULD BE DEAD` value for auditing and are sorted with `yes` first.
@@ -46,6 +46,8 @@ sf apx dead --target-org myOrg --classes --destructive-manifest
 It writes `destructiveChanges.xml` for the Apex classes and an empty `package.xml`. By default it includes `DEAD`, `TEST-ONLY`, and the paired `TEST-OF-DEAD` classes. `--dead-only` limits it to `DEAD` and requires `--destructive-manifest`. Suppressed classes are never included, whatever `--include-suppressed` says.
 
 With `--dry-run`, the command works out and validates the manifest paths and creates no files. Without `--destructive-manifest`, `--classes` only reports findings.
+
+If there are no manifest members and earlier manifest files still exist, the command warns and lists their paths.
 
 Review the XML, then deploy:
 

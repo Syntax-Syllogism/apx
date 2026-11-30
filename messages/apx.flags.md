@@ -10,9 +10,25 @@ SObject API name used for generated artifacts.
 
 Override the API version used for the org connection.
 
+# flags.generation-api-version.summary
+
+API version to use for generated Apex metadata.
+
+# flags.generation-api-version.description
+
+Sets the apiVersion written to the generated metadata files. Without this flag, apx uses the target org's API version when an org is connected, otherwise its built-in default.
+
 # flags.class-name.summary
 
 Selector method-injection class name.
+
+# flags.action-class-name.summary
+
+Name of the trigger action class to generate.
+
+# flags.criteria-class-name.summary
+
+Name of the trigger criteria class to generate.
 
 # flags.sobject-selector-class-name.summary
 
@@ -86,6 +102,10 @@ Include unit-of-work artifacts in aggregate generation.
 
 Render and validate generation output without writing files.
 
+# flags.manifest-dry-run.summary
+
+Report the destructive manifest paths without writing files.
+
 # flags.interactive.summary
 
 Prompt for generation flag values interactively.
@@ -121,15 +141,3 @@ Also report classes suppressed as entry points, test classes, or DI-bound.
 # flags.ignore.summary
 
 Class-name pattern to exclude from results. Supports `*`. Repeatable.
-
-# error.invalidOrder
-
-`--order` must be a decimal-like value such as `10.1` or `10.2`.
-
-# error.bindingNameTooLong
-
-The generated binding developer name `%s` is longer than the 40-character Salesforce limit.
-
-# error.fieldsetNameTooLong
-
-The generated field set name `%s` is longer than the 40-character Salesforce limit.
