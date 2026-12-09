@@ -21,13 +21,18 @@ jobs:
     # and the version has already been taken by the mirror's successful run.
     if: github.repository == 'Syntax-Syllogism/apx'
     runs-on: ubuntu-latest
+    # setup-node v7 no longer exports a placeholder NODE_AUTH_TOKEN, and yarn
+    # refuses to read the generated .npmrc while it is undefined. This restores
+    # the v6 placeholder; npm trusted publishing (OIDC) still authenticates.
+    env:
+      NODE_AUTH_TOKEN: XXXXX-XXXXX-XXXXX-XXXXX
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
