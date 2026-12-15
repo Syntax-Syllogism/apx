@@ -1,7 +1,7 @@
 {
   "name": "@syntax-syllogism/apx",
   "description": "a sf cli plugin for Apex Enterprise Patterns (fflib/at4dx) code generation",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "packageManager": "yarn@1.22.22",
   "repository": {
     "type": "git",
@@ -16,7 +16,7 @@
     "@oclif/core": "^5",
     "@salesforce/core": "^9",
     "@salesforce/sf-plugins-core": "^13",
-    "@syntax-syllogism/apx-core": "0.4.0"
+    "@syntax-syllogism/apx-core": "0.4.1"
   },
   "devDependencies": {
     "@commitlint/cli": "^17.8.1",

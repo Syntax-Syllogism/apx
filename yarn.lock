@@ -1591,10 +1591,10 @@
   dependencies:
     tslib "^2.6.2"
 
-"@syntax-syllogism/apx-core@0.4.0":
-  version "0.4.0"
-  resolved "https://registry.yarnpkg.com/@syntax-syllogism/apx-core/-/apx-core-0.4.0.tgz#152814d2cf0ccca979550e3b6c51f2e306e7fa49"
-  integrity sha512-1cuIrSjBXgetCIPfTxsNb9o1azxMnRif2tvIu0k830A3+mdt7ShH9dKqwCh8cJZgZNUWGj2V4VVtvZI0cton3g==
+"@syntax-syllogism/apx-core@0.4.1":
+  version "0.4.1"
+  resolved "https://registry.yarnpkg.com/@syntax-syllogism/apx-core/-/apx-core-0.4.1.tgz#68468c3d1e44af9d3f05c49266f28728af6a09da"
+  integrity sha512-nICDPM21i91AgvdeBdttN8ONXFsvzP1DdBnEL38i6X1SY6KRC8nlqQo4GOBfwBnvL/8oLTR+Im7ScfsDevDR6w==
   dependencies:
     "@salesforce/core" "^9"
     eta "^4.1.0"
