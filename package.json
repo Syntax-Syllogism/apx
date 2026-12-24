@@ -33,7 +33,7 @@
     "eslint-plugin-sf-plugin": "^3",
     "husky": "^9.1.7",
     "lint-staged": "15",
-    "markdownlint-cli2": "^0.24.2",
+    "markdownlint-cli2": "^0.25.0",
     "mocha": "^11",
     "oclif": "^4.24.0",
     "sinon": "^17.0.2",
