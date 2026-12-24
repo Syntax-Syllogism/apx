@@ -43,7 +43,7 @@ describe('apx generate unitofwork', () => {
         prefix: undefined,
         'dry-run': false,
       },
-    } as never);
+    });
 
     const result = await ApxGenerateUnitOfWork.run(['--json']);
     expect(result.created.some((p) => p.endsWith('ApplicationFactory_UnitOfWorkBinding.Account.md-meta.xml'))).to.equal(
@@ -79,7 +79,7 @@ describe('apx generate unitofwork', () => {
         prefix: undefined,
         'dry-run': false,
       },
-    } as never);
+    });
 
     const result = await ApxGenerateUnitOfWork.run(['--json']);
     expect(
@@ -118,7 +118,7 @@ describe('apx generate unitofwork', () => {
         prefix: undefined,
         'dry-run': false,
       },
-    } as never);
+    });
 
     const result = await ApxGenerateUnitOfWork.run(['--json']);
     expect(result.created).to.deep.equal([]);
@@ -157,7 +157,7 @@ describe('apx generate unitofwork', () => {
         prefix: undefined,
         'dry-run': true,
       },
-    } as never);
+    });
 
     const result = await ApxGenerateUnitOfWork.run(['--json']);
     expect(result.created).to.deep.equal([]);

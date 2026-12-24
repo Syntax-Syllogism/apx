@@ -115,7 +115,7 @@ const runInteractive = async (
       flags: { interactive: true, json: true, 'api-version': '59.0' },
       metadata: { flags: { 'api-version': { setFromDefault: true } } },
       raw: [],
-    } as never);
+    });
   }
 
   const ttyDescriptor = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');

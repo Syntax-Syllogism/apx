@@ -30,6 +30,7 @@ export default class ApxGenerateSelectorFieldInjection extends ApxCommand<AepCom
   public static readonly description = messages.getMessage('description');
   public static readonly examples = messages.getMessages('examples');
   public static readonly flags = {
+    ...ApxCommand.flags,
     sobject: sobjectFlag,
     fields: fieldsFlag,
     'fieldset-name': fieldsetNameFlag,

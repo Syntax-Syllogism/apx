@@ -33,6 +33,7 @@ export default class ApxGenerateCriteria extends ApxCommand<AepCommandResult> {
   public static readonly description = messages.getMessage('description');
   public static readonly examples = messages.getMessages('examples');
   public static readonly flags = {
+    ...ApxCommand.flags,
     sobject: sobjectFlag,
     'class-name': criteriaClassNameFlag,
     'trigger-operation': triggerOperationFlag,

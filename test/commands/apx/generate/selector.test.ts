@@ -43,7 +43,7 @@ describe('apx generate selector', () => {
         'output-path': 'generated',
         prefix: undefined,
       },
-    } as never);
+    });
 
     const result = await ApxGenerateSelector.run(['--json']);
     expect(describeSObject.calledOnce).to.equal(true);
@@ -81,7 +81,7 @@ describe('apx generate selector', () => {
         prefix: undefined,
         'dry-run': false,
       },
-    } as never);
+    });
 
     const result = await ApxGenerateSelector.run(['--json']);
     expect(

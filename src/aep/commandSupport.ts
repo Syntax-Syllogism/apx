@@ -60,7 +60,17 @@ const formatInteractiveValue = (value: unknown): string => {
     return username ?? '(none)';
   }
   if (Array.isArray(value)) return value.join(', ');
-  return String(value);
+  if (value === null) return 'null';
+  if (
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    typeof value === 'bigint' ||
+    typeof value === 'symbol'
+  ) {
+    return String(value);
+  }
+  return JSON.stringify(value);
 };
 
 export const resolveFlagsInteractively = async <T extends Record<string, unknown>>(

@@ -49,7 +49,7 @@ describe('plugin integration with apx-core', () => {
             domain: true,
             'unit-of-work': true,
           },
-        } as never);
+        });
 
         const result = await command.run(['--json']);
 
@@ -82,7 +82,7 @@ describe('plugin integration with apx-core', () => {
             'api-version': explicit,
             'output-path': 'generated',
           },
-        } as never);
+        });
 
         const result = await ApxGenerateService.run(['--json']);
         const meta = result.created.find((file) => file.endsWith('.cls-meta.xml'));

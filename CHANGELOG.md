@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
+### Changed
+
+- Apex type names and prefixes with consecutive or trailing underscores (such as `Foo__Bar`, `Foo_`, and `ax_`) are now rejected. Apex does not allow them, but earlier versions accepted them
+
+### Fixed
+
+- `apx dead` no longer proposes deleting classes that are reached only through `PlatformEvents_Subscription__mdt`, or through an entry-point interface inherited from a parent class
+- Truncated dependency data no longer lets `apx dead` delete tests that cover live classes
+- A test shared by several unused classes no longer keeps them all alive
+- Long object names no longer block `apx generate domain` or `apx generate unitofwork`
+
+### Security
+
+- Updated vulnerable dependencies in the plugin's shipped lockfile
+
 ## [0.5.2] - 2026-12-15
 
 ### Changed

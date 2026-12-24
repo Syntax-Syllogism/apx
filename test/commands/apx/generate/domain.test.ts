@@ -40,7 +40,7 @@ describe('apx generate domain', () => {
         prefix: undefined,
         'dry-run': false,
       },
-    } as never);
+    });
 
     const result = await ApxGenerateDomain.run(['--json']);
     const triggerPath = result.created.find((p) => p.endsWith('Properties.trigger'));

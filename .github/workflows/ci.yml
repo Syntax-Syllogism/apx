@@ -17,30 +17,9 @@ concurrency:
 
 jobs:
   choose-runner:
-    name: Choose runner
-    runs-on: ubuntu-latest
-    outputs:
-      runs-on: ${{ steps.check.outputs.runs-on }}
-    steps:
-      - name: Check self-hosted runner availability
-        id: check
-        env:
-          GH_TOKEN: ${{ secrets.RUNNER_CHECK_TOKEN }}
-        run: |
-          status=0
-          if [ -n "$GH_TOKEN" ]; then
-            status=$(curl -sf \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/${{ github.repository }}/actions/runners" \
-              | jq -r '[.runners[]? | select(.status == "online" and (.labels | map(.name) | index("ephemeral")))] | length') || status=0
-          fi
-
-          if [ "${status:-0}" -gt 0 ]; then
-            echo 'runs-on=["self-hosted", "linux", "x64", "ephemeral"]' >> "$GITHUB_OUTPUT"
-          else
-            echo 'runs-on="ubuntu-latest"' >> "$GITHUB_OUTPUT"
-          fi
+    uses: Syntax-Syllogism/workflows/.github/workflows/choose-runner.yml@3c1bca650526784ca0c938acd132c75cc89bdeb5 # workflows/v2
+    secrets:
+      RUNNER_CHECK_TOKEN: ${{ secrets.RUNNER_CHECK_TOKEN }}
 
   ci:
     name: CI Checks
@@ -49,10 +28,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: yarn
@@ -77,27 +56,17 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     needs: choose-runner
     runs-on: ${{ fromJSON(needs.choose-runner.outputs.runs-on) }}
-    # setup-node v7 no longer exports a placeholder NODE_AUTH_TOKEN, so every
-    # step after the registry-url setup needs the variable to resolve .npmrc.
-    env:
-      NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: yarn
 
       - name: Install root dependencies
         run: yarn install --frozen-lockfile
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          registry-url: https://npm.pkg.github.com
-          scope: '@syntax-syllogism'
 
       - name: Install docs dependencies
         run: npm --prefix docs-site ci
@@ -110,3 +79,6 @@ jobs:
 
       - name: Build docs site
         run: npm --prefix docs-site run build
+
+      - name: Check sidebar coverage
+        run: node --test docs-site/test/sidebar.test.mjs

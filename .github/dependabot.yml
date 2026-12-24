@@ -1,9 +1,4 @@
 version: 2
-registries:
-  github-packages:
-    type: npm-registry
-    url: https://npm.pkg.github.com
-    token: ${{secrets.PACKAGES_READ_TOKEN}}
 updates:
   - package-ecosystem: 'npm'
     directory: '/'
@@ -29,12 +24,15 @@ updates:
         dependency-type: 'development'
         update-types: ['minor', 'patch']
     ignore:
+      # TypeScript 7 removes the classic compiler API that ts-node and
+      # @salesforce/dev-scripts need. Revisit when both support TypeScript 7.
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
       - dependency-name: '@salesforce/dev-scripts'
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
   - package-ecosystem: 'npm'
     directory: '/docs-site'
-    registries: [github-packages]
     schedule:
       interval: 'weekly'
     labels:
@@ -45,6 +43,11 @@ updates:
     groups:
       docs-site-minor-patch:
         update-types: ['minor', 'patch']
+    ignore:
+      # TypeScript 7 removes the classic compiler API; hold majors until the
+      # docs toolchain supports it.
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:

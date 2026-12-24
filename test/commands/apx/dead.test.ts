@@ -89,7 +89,7 @@ const createHarness = (fixture: Fixture = defaultFixture()) => {
 const stubParse = (flags: Record<string, unknown>) => {
   parseStub ??= sinon.stub(ApxDead.prototype as unknown as Record<string, unknown>, 'parse');
   parseStub.resetHistory();
-  parseStub.resolves({ flags } as never);
+  parseStub.resolves({ flags });
 };
 
 const flagsFor = (org: unknown, overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -138,7 +138,7 @@ describe('apx dead', () => {
 
     expect(result.testOnly.map(({ name }) => name)).to.deep.equal(['WeatherService']);
     expect(result.testOfDead.map(({ name }) => name)).to.deep.equal(['WeatherServiceTest']);
-    expect(harness.query.callCount).to.equal(4);
+    expect(harness.query.callCount).to.equal(5);
     expect(result.manifestFiles).to.have.length(2);
     expect(readFileSync(result.manifestFiles![0], 'utf8')).to.include('<members>WeatherServiceTest</members>');
     await rm(harness.projectDir, { recursive: true, force: true });

@@ -33,6 +33,7 @@ export default class ApxGenerateDomain extends ApxCommand<AepCommandResult> {
   public static readonly description = messages.getMessage('description');
   public static readonly examples = messages.getMessages('examples');
   public static readonly flags = {
+    ...ApxCommand.flags,
     'target-org': interactiveTargetOrgFlag,
     sobject: sobjectFlag,
     at4dx: at4dxFlag,

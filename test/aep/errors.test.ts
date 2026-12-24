@@ -91,7 +91,7 @@ describe('core errors at the CLI boundary', () => {
       };
       sinon.stub(ApxGenerateSelector.prototype as unknown as Record<string, unknown>, 'parse').resolves({
         flags: { 'target-org': org, sobject: 'Account', fflib: true },
-      } as never);
+      });
       const logJson = sinon.stub(SfCommand.prototype as unknown as Record<string, unknown>, 'logJson');
       let caught: unknown;
       try {

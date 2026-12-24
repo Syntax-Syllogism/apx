@@ -45,7 +45,7 @@ describe('apx generate aggregate', () => {
         'unit-of-work': true,
         'dry-run': false,
       },
-    } as never);
+    });
 
     const result = await ApxGenerate.run(['--json']);
     expect(describeSObject.callCount).to.equal(1);
