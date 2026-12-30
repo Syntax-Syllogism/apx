@@ -10,6 +10,7 @@ import {
 import { expect } from 'chai';
 import { optionFlag, toOptions } from '../../src/adapters/options.js';
 import { parseOptionsForCli } from '../../src/aep/errors.js';
+import { actionOrderFlag, fieldsFlag, orderFlag, parseFields } from '../../src/aep/flags.js';
 
 const cliError = (run: () => unknown): Error => {
   try {
@@ -40,12 +41,13 @@ describe('CLI option adapters', () => {
     }
   });
 
-  it('splits --fields and keeps the action order default', () => {
-    expect(toOptions(generateSelectorFieldInjection.descriptor, { fields: ' Name, ,Industry ' }).fields).to.deep.equal([
-      'Name',
-      'Industry',
-    ]);
-    expect(toOptions(generateAction.descriptor, {}).order).to.equal('10.2');
+  it('passes parsed --fields through and invents no order defaults', async () => {
+    const fields = await fieldsFlag.parse(' Name, ,Industry ', {} as never, fieldsFlag);
+    expect(fields).to.deep.equal(['Name', 'Industry']);
+    expect(toOptions(generateSelectorFieldInjection.descriptor, { fields }).fields).to.deep.equal(['Name', 'Industry']);
+    expect(actionOrderFlag.default).to.equal('10.2');
+    expect(orderFlag.default).to.equal(undefined);
+    expect(toOptions(generateAction.descriptor, {}).order).to.equal(undefined);
     expect(toOptions(generateCriteria.descriptor, {}).order).to.equal(undefined);
   });
 
@@ -76,7 +78,7 @@ describe('CLI option adapters', () => {
       parse: () =>
         parseOptionsForCli(
           generateSelectorFieldInjection.descriptor.optionsSchema,
-          toOptions(generateSelectorFieldInjection.descriptor, { sobject: 'Account', fields: ' , ' })
+          toOptions(generateSelectorFieldInjection.descriptor, { sobject: 'Account', fields: parseFields(' , ') })
         ),
       message: 'At least one field must be provided in --fields.',
     },
@@ -87,7 +89,7 @@ describe('CLI option adapters', () => {
           generateSelectorFieldInjection.descriptor.optionsSchema,
           toOptions(generateSelectorFieldInjection.descriptor, {
             sobject: 'Account',
-            fields: 'Name',
+            fields: parseFields('Name'),
             'fieldset-name': 'A'.repeat(41),
           })
         ),
@@ -117,4 +119,14 @@ describe('CLI option adapters', () => {
       expect(error.message).to.include(message);
     });
   }
+
+  it('leaves errors other than option validation untouched', () => {
+    const failure = new Error('schema crashed');
+    const schema = {
+      parse: (): never => {
+        throw failure;
+      },
+    };
+    expect(cliError(() => parseOptionsForCli(schema, {}))).to.equal(failure);
+  });
 });

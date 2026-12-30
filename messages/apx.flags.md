@@ -70,6 +70,10 @@ Optional namespace-style class prefix.
 
 Output folder relative to the Salesforce project root.
 
+# flags.dead-output-path.summary
+
+Manifest folder for generated destructive changes, relative to the Salesforce project root.
+
 # flags.binding-sequence.summary
 
 Binding sequence value for AT4DX unit-of-work metadata.

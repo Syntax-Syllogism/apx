@@ -1,4 +1,4 @@
-import { Messages, Org } from '@salesforce/core';
+import { Messages } from '@salesforce/core';
 import { Flags } from '@salesforce/sf-plugins-core';
 import { DEFAULT_OUTPUT_PATH, TRIGGER_OPERATION_OPTIONS, type Flavor } from '@syntax-syllogism/apx-core';
 
@@ -7,14 +7,6 @@ const messages = Messages.loadMessages('@syntax-syllogism/apx', 'apx.flags');
 
 export const targetOrgFlag = Flags.requiredOrg({
   char: 'o',
-  summary: messages.getMessage('flags.target-org.summary'),
-});
-
-export const interactiveTargetOrgFlag = Flags.custom<Org>({
-  parse: async (input) => Org.create({ aliasOrUsername: input }),
-})({
-  char: 'o',
-  helpValue: '<value>',
   summary: messages.getMessage('flags.target-org.summary'),
 });
 
@@ -54,6 +46,13 @@ export const outputPathFlag = Flags.directory({
   summary: messages.getMessage('flags.output-path.summary'),
 });
 
+export const deadOutputPathFlag = Flags.directory({
+  char: 'p',
+  exists: false,
+  default: DEFAULT_OUTPUT_PATH,
+  summary: messages.getMessage('flags.dead-output-path.summary'),
+});
+
 export const prefixFlag = Flags.string({
   summary: messages.getMessage('flags.prefix.summary'),
 });
@@ -85,6 +84,11 @@ export const orderFlag = Flags.string({
   summary: messages.getMessage('flags.order.summary'),
 });
 
+export const actionOrderFlag = Flags.string({
+  default: '10.2',
+  summary: messages.getMessage('flags.order.summary'),
+});
+
 export const descriptionFlag = Flags.string({
   summary: messages.getMessage('flags.description.summary'),
 });
@@ -97,9 +101,16 @@ export const fieldsetNameFlag = Flags.string({
   summary: messages.getMessage('flags.fieldset-name.summary'),
 });
 
-export const fieldsFlag = Flags.string({
+export const parseFields = (input: string): string[] =>
+  input
+    .split(',')
+    .map((field) => field.trim())
+    .filter(Boolean);
+
+export const fieldsFlag = Flags.custom<string[]>({
   summary: messages.getMessage('flags.fields.summary'),
-});
+  parse: (input) => Promise.resolve(parseFields(input)),
+})();
 
 export const triggerOperationFlag = Flags.string({
   options: [...TRIGGER_OPERATION_OPTIONS],

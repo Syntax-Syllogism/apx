@@ -1,7 +1,9 @@
 import { SfError, type Connection } from '@salesforce/core';
 import {
   describeError,
+  getErrorCause,
   isApxError,
+  isOptionsValidationError,
   writeDeadCodeManifest,
   type DeadUseCaseResult,
   type ManifestResult,
@@ -53,16 +55,8 @@ export const writeDeadCodeManifestForCli = async (
   try {
     return await writeDeadCodeManifest(result, outputBase, options);
   } catch (error) {
-    if (
-      isApxError(error) &&
-      error.code === 'write-failed' &&
-      typeof error.data === 'object' &&
-      error.data !== null &&
-      'cause' in error.data
-    ) {
-      throw error.data.cause;
-    }
-    throw error;
+    const cause = isApxError(error) && error.code === 'write-failed' ? getErrorCause(error) : undefined;
+    throw cause ?? error;
   }
 };
 
@@ -71,8 +65,7 @@ export const parseOptionsForCli = <T>(schema: { parse(input: unknown): T }, inpu
   try {
     return schema.parse(input);
   } catch (error) {
-    // zod is core's dependency, not the plugin's; match its error by name.
-    if (error instanceof Error && error.name === 'ZodError') throw new SfError(describeError(error).title);
+    if (isOptionsValidationError(error)) throw new SfError(describeError(error).title);
     throw error;
   }
 };
@@ -80,16 +73,7 @@ export const parseOptionsForCli = <T>(schema: { parse(input: unknown): T }, inpu
 /** Preserve the CLI error names and codes from before the domain extraction. */
 export const toCliError = (error: Error): Error => {
   if (!isApxError(error)) return error;
-  if (error.code === 'test-pairing-invariant') return new SfError(error.message);
   if (error.code === 'sobject-not-found') return Object.assign(new Error(error.message), { name: 'NOT_FOUND' });
-  if (
-    error.code === 'describe-failed' &&
-    typeof error.data === 'object' &&
-    error.data !== null &&
-    'cause' in error.data &&
-    error.data.cause instanceof Error
-  ) {
-    return error.data.cause;
-  }
-  return new Error(error.message);
+  const cause = error.code === 'describe-failed' ? getErrorCause(error) : undefined;
+  return cause instanceof Error ? cause : new Error(error.message);
 };

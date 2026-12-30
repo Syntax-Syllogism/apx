@@ -32,6 +32,9 @@ const connectionFor = async (
   return org.getConnection(apiVersion);
 };
 
+export const passesManualStepsThrough = (descriptor: CommandDescriptor): boolean =>
+  descriptor.manualStepsInResult === true;
+
 /** The CLI path for every generator: flags → options → plan → dry-run or overwrite apply → render. */
 export const runGeneration = async <O>(
   useCase: GenerationUseCase<O>,
@@ -50,8 +53,12 @@ export const runGeneration = async <O>(
         ...(preview.manualSteps ? { manualSteps: preview.manualSteps } : {}),
       }
     : await useCase.apply(conn, preview, { overwrite: 'overwrite' });
-  for (const line of renderGenerationResult(result, { commandId: useCase.descriptor.id })) log?.(line);
-  // Only unitofwork has ever returned manualSteps in --json; the aggregate printed them for humans only.
-  if (useCase.descriptor.id === 'generate-unitofwork' && result.manualSteps) return result;
+  for (const line of renderGenerationResult(result, {
+    commandId: useCase.descriptor.id,
+    manualStepsInResult: useCase.descriptor.manualStepsInResult,
+  }))
+    log?.(line);
+  // Only commands that declare manualStepsInResult carry manual steps in --json; others print them for humans only.
+  if (passesManualStepsThrough(useCase.descriptor) && result.manualSteps) return result;
   return { baseDir: result.baseDir, created: result.created, skipped: result.skipped, wouldCreate: result.wouldCreate };
 };

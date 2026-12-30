@@ -28,6 +28,7 @@ describe('core errors at the CLI boundary', () => {
     'template-empty',
     'invalid-identifier',
     'path-outside-output',
+    'invalid-concurrency',
   ] as const) {
     it(`keeps ${code} as a plain Error with the original message`, () => {
       const error = toCliError(new ApxError(code, 'original message', { internal: 'data' }));
@@ -37,13 +38,6 @@ describe('core errors at the CLI boundary', () => {
       expect(error).to.not.have.property('data');
     });
   }
-
-  it('keeps the pairing invariant as SfError', () => {
-    const error = toCliError(new ApxError('test-pairing-invariant', 'Test pairing invariant failed for Service.'));
-    expect(error).to.be.instanceOf(SfError);
-    expect(error).to.include({ name: 'SfError', message: 'Test pairing invariant failed for Service.', exitCode: 1 });
-    expect((error as SfError).code).to.equal('SfError');
-  });
 
   it('restores generic describe failures without losing Salesforce details', () => {
     const cause = Object.assign(new Error('Session expired'), {
@@ -108,7 +102,6 @@ describe('core errors at the CLI boundary', () => {
 
   const failures: Array<{ code: ApxErrorCode; name: string; cliCode: string }> = [
     { code: 'duplicate-path', name: 'Error', cliCode: '1' },
-    { code: 'test-pairing-invariant', name: 'SfError', cliCode: 'SfError' },
     { code: 'sobject-not-found', name: 'NOT_FOUND', cliCode: '1' },
   ];
 

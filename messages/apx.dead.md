@@ -7,11 +7,10 @@ Find Apex classes in an org that nothing references.
 Uses the Tooling API Dependency API (MetadataComponentDependency) to find unmanaged Apex
 classes with no inbound metadata references.
 
-AT4DX dependency-injection bindings are resolved: classes named in
-ApplicationFactory_ServiceBinding__mdt, ApplicationFactory_SelectorBinding__mdt,
-ApplicationFactory_DomainBinding__mdt, or DomainProcessBinding__mdt are treated as live,
-because nothing references an injected implementation directly. Implementations with no
-binding are still reported, which is usually what you are looking for.
+Binding objects are resolved: classes named in
+%s are treated as live, because nothing references an
+injected implementation directly. Implementations with no binding are still reported,
+which is usually what you are looking for.
 
 Analysis repeats over the surviving graph until nothing new becomes dead, so an entire
 abandoned subsystem is found in one run; the round each class was found in is reported.
@@ -22,12 +21,10 @@ and reported, because removing the class without its test would break the deploy
 
 Test classes and recognized entry points are suppressed by default. Entry points include
 @RestResource and global classes, webservice methods, and members annotated with
-@AuraEnabled, @InvocableMethod, @RemoteAction, @NamespaceAccessible, @InvocableVariable,
-@HttpGet, @HttpPost, @HttpPut, @HttpPatch, or @HttpDelete.
-Classes implementing Database.Batchable, System.Schedulable, System.Queueable,
-Messaging.InboundEmailHandler, System.Callable, Process.Plugin, Auth.RegistrationHandler,
-Database.RaisesPlatformEvents, System.Comparator, System.Iterable, or System.Iterator
-are also suppressed.
+%s.
+Classes implementing %s
+are also suppressed. Entry-point detection also checks inner classes and follows parent
+classes, so a class inheriting an entry point is suppressed.
 
 Class names held as strings outside the known binding objects -- Type.forName,
 System.schedule from anonymous Apex, bespoke config tables -- remain invisible. Always

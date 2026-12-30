@@ -1,3 +1,4 @@
+import { ConfigAggregator, Org } from '@salesforce/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import {
@@ -7,7 +8,8 @@ import {
   requireFlagValue,
   resolveFlagsInteractively,
 } from '../../src/aep/commandSupport.js';
-import { runInteractive } from '../../src/aep/interactive.js';
+import { orgPrompt, runInteractive } from '../../src/aep/interactive.js';
+import { promptRuntime } from '../../src/aep/prompting.js';
 import ApxGenerate from '../../src/commands/apx/generate.js';
 import ApxGenerateAction from '../../src/commands/apx/generate/action.js';
 import ApxGenerateCriteria from '../../src/commands/apx/generate/criteria.js';
@@ -24,6 +26,29 @@ describe('interactive generation support', () => {
   });
 
   afterEach(() => sinon.restore());
+
+  it('clarifies the optional org prompt when a configured default is offered', async () => {
+    const input = sinon.stub(promptRuntime, 'input');
+    const config = sinon.stub(ConfigAggregator, 'create');
+    const fakeOrg = {} as Org;
+    sinon.stub(Org, 'create').resolves(fakeOrg);
+    config.resolves({ getPropertyValue: () => 'default-org' } as unknown as ConfigAggregator);
+    input.resolves('default-org');
+
+    expect(await orgPrompt(true).prompt()).to.equal(fakeOrg);
+    expect(input.firstCall.args[0]).to.include({
+      message: 'Target org username or alias (Enter to accept configured default, clear to skip)',
+      default: 'default-org',
+    });
+
+    config.resolves({ getPropertyValue: () => undefined } as unknown as ConfigAggregator);
+    input.resolves('');
+    expect(await orgPrompt(true).prompt()).to.equal(undefined);
+    expect(input.secondCall.args[0]).to.include({
+      message: 'Target org username or alias (leave blank to skip)',
+      default: undefined,
+    });
+  });
 
   it('prompts for defaulted and missing values, summarizes them, and confirms', async () => {
     const logs: string[] = [];

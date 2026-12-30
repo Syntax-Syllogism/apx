@@ -25,6 +25,22 @@ sf apx generate --target-org myOrg --sobject Account --selector --domain --unit-
 
 Add `--dry-run` to any command to see what it would write without writing it.
 
+## Agent setup
+
+Install the managed `apx` usage block into `AGENTS.md` and copy the bundled `apx` skill into the current project (requires `npx` from Node.js 22+; no Salesforce org auth required):
+
+```bash
+sf apx agents install --agent codex --yes
+```
+
+To configure another project directory, change into it first:
+
+```bash
+cd /path/to/project && sf apx agents install --agent claude-code --yes
+```
+
+This updates `AGENTS.md` between `<!-- apx:start -->` and `<!-- apx:end -->` and installs the skill with the pinned `skills@1.12.2` CLI (`--project --copy --no-lockfile --no-gitignore`). See [Getting started](docs/getting-started.md#agent-setup) for expected artifacts and how to update the pin.
+
 ## Documentation
 
 New here? Start with [Getting started](docs/getting-started.md).
@@ -73,6 +89,7 @@ sf plugins   # verify
 <!-- prettier-ignore-start -->
 <!-- markdownlint-disable MD004 -->
 <!-- commands -->
+* [`sf apx agents install`](#sf-apx-agents-install)
 * [`sf apx dead`](#sf-apx-dead)
 * [`sf apx generate`](#sf-apx-generate)
 * [`sf apx generate action`](#sf-apx-generate-action)
@@ -83,6 +100,43 @@ sf plugins   # verify
 * [`sf apx generate selector method`](#sf-apx-generate-selector-method)
 * [`sf apx generate service`](#sf-apx-generate-service)
 * [`sf apx generate unitofwork`](#sf-apx-generate-unitofwork)
+
+## `sf apx agents install`
+
+Install the apx usage block in AGENTS.md and the apx skill into the current project.
+
+```
+USAGE
+  $ sf apx agents install [--json] [--flags-dir <value>] [-a <value>] [-y]
+
+FLAGS
+  -a, --agent=<value>  Agent ID to pass to the skills CLI (for example, codex or claude-code).
+  -y, --yes            Skip interactive prompts in the skills CLI.
+
+GLOBAL FLAGS
+  --flags-dir=<value>  Import flag values from a directory.
+  --json               Format output as json.
+
+DESCRIPTION
+  Install the apx usage block in AGENTS.md and the apx skill into the current project.
+
+  Adds or updates the managed apx usage block in AGENTS.md in the current working directory and installs the bundled apx
+  agent skill via npx skills. Does not require org authentication, metadata lookup, or interactive generator prompts.
+
+EXAMPLES
+  Install interactively in the current project:
+
+    $ sf apx agents install
+
+  Install unattended for a specific agent:
+
+    $ sf apx agents install --agent codex --yes
+
+  Install for another project directory:
+  cd /path/to/project && sf apx agents install --agent claude-code --yes
+```
+
+_See code: [src/commands/apx/agents/install.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.7.0/src/commands/apx/agents/install.ts)_
 
 ## `sf apx dead`
 
@@ -97,7 +151,8 @@ FLAGS
   -a, --api-version=<value>   Override the API version used for the org connection.
   -c, --classes               Find Apex classes that have no inbound metadata dependencies.
   -o, --target-org=<value>    (required) Target org username or alias.
-  -p, --output-path=<value>   [default: generated-files] Output folder relative to the Salesforce project root.
+  -p, --output-path=<value>   [default: generated-files] Manifest folder for generated destructive changes, relative to
+                              the Salesforce project root.
       --dead-only             Limit the manifest to unreferenced classes, excluding test-only classes and their tests.
       --destructive-manifest  Write a destructive-changes manifest for the classes found. Does not modify the org.
       --dry-run               Report the destructive manifest paths without writing files.
@@ -114,11 +169,12 @@ DESCRIPTION
   Uses the Tooling API Dependency API (MetadataComponentDependency) to find unmanaged Apex
   classes with no inbound metadata references.
 
-  AT4DX dependency-injection bindings are resolved: classes named in
+  Binding objects are resolved: classes named in
   ApplicationFactory_ServiceBinding__mdt, ApplicationFactory_SelectorBinding__mdt,
-  ApplicationFactory_DomainBinding__mdt, or DomainProcessBinding__mdt are treated as live,
-  because nothing references an injected implementation directly. Implementations with no
-  binding are still reported, which is usually what you are looking for.
+  ApplicationFactory_DomainBinding__mdt, DomainProcessBinding__mdt, or PlatformEvents_Subscription__mdt are treated as
+  live, because nothing references an
+  injected implementation directly. Implementations with no binding are still reported,
+  which is usually what you are looking for.
 
   Analysis repeats over the surviving graph until nothing new becomes dead, so an entire
   abandoned subsystem is found in one run; the round each class was found in is reported.
@@ -129,12 +185,15 @@ DESCRIPTION
 
   Test classes and recognized entry points are suppressed by default. Entry points include
   @RestResource and global classes, webservice methods, and members annotated with
-  @AuraEnabled, @InvocableMethod, @RemoteAction, @NamespaceAccessible, @InvocableVariable,
-  @HttpGet, @HttpPost, @HttpPut, @HttpPatch, or @HttpDelete.
-  Classes implementing Database.Batchable, System.Schedulable, System.Queueable,
+  @AuraEnabled, @InvocableMethod, @RemoteAction, @NamespaceAccessible, @InvocableVariable, @HttpGet, @HttpPost,
+  @HttpPut, @HttpPatch, or @HttpDelete.
+  Classes implementing Database.Batchable, Database.InstallHandler, System.Schedulable, System.Queueable,
   Messaging.InboundEmailHandler, System.Callable, Process.Plugin, Auth.RegistrationHandler,
-  Database.RaisesPlatformEvents, System.Comparator, System.Iterable, or System.Iterator
-  are also suppressed.
+  Database.RaisesPlatformEvents, System.Comparator, System.Iterable, System.Iterator, Auth.SamlJitHandler,
+  Auth.AuthProviderPlugin, Auth.ConfigurableSelfRegHandler, Site.UrlRewriter, Metadata.DeployCallback,
+  Support.EmailTemplateSelector, QuickAction.QuickActionDefaultsHandler, or System.SandboxPostCopy
+  are also suppressed. Entry-point detection also checks inner classes and follows parent
+  classes, so a class inheriting an entry point is suppressed.
 
   Class names held as strings outside the known binding objects -- Type.forName,
   System.schedule from anonymous Apex, bespoke config tables -- remain invisible. Always
@@ -163,7 +222,7 @@ FLAG DESCRIPTIONS
     Override the api version used for api requests made by this command
 ```
 
-_See code: [src/commands/apx/dead.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.6.1/src/commands/apx/dead.ts)_
+_See code: [src/commands/apx/dead.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.7.0/src/commands/apx/dead.ts)_
 
 ## `sf apx generate`
 
@@ -175,7 +234,7 @@ USAGE
     <value>] [-p <value>] [--prefix <value>] [-r] [-d] [-u] [--dry-run] [-i]
 
 FLAGS
-  -a, --api-version=<value>       Override the API version used for the org connection.
+  -a, --api-version=<value>       API version to use for generated Apex metadata.
   -b, --binding-sequence=<value>  Binding sequence value for AT4DX unit-of-work metadata.
   -d, --domain                    Include domain artifacts in aggregate generation.
   -i, --interactive               Prompt for generation flag values interactively.
@@ -205,12 +264,13 @@ EXAMPLES
     $ sf apx generate --target-org myOrg --sobject Account --selector --domain --unit-of-work --at4dx
 
 FLAG DESCRIPTIONS
-  -a, --api-version=<value>  Override the API version used for the org connection.
+  -a, --api-version=<value>  API version to use for generated Apex metadata.
 
-    Override the api version used for api requests made by this command
+    Sets the apiVersion written to the generated metadata files. Without this flag, apx uses the target org's API
+    version when an org is connected, otherwise its built-in default.
 ```
 
-_See code: [src/commands/apx/generate.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.6.1/src/commands/apx/generate.ts)_
+_See code: [src/commands/apx/generate.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.7.0/src/commands/apx/generate.ts)_
 
 ## `sf apx generate action`
 
@@ -230,7 +290,8 @@ FLAGS
   -s, --sobject=<value>             SObject API name used for generated artifacts.
       --description=<value>         Optional description value written into generated metadata.
       --dry-run                     Render and validate generation output without writing files.
-      --order=<value>               Order-of-execution token used for AT4DX domain-process bindings (for example, 10.1).
+      --order=<value>               [default: 10.2] Order-of-execution token used for AT4DX domain-process bindings (for
+                                    example, 10.1).
       --process-name=<value>        Optional process token used to build AT4DX binding developer names.
       --trigger-operation=<option>  Trigger operation enum value for AT4DX domain-process bindings.
                                     <options: Before_Insert|Before_Update|Before_Delete|After_Insert|After_Update|After_
@@ -257,7 +318,7 @@ FLAG DESCRIPTIONS
     version when an org is connected, otherwise its built-in default.
 ```
 
-_See code: [src/commands/apx/generate/action.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.6.1/src/commands/apx/generate/action.ts)_
+_See code: [src/commands/apx/generate/action.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.7.0/src/commands/apx/generate/action.ts)_
 
 ## `sf apx generate criteria`
 
@@ -304,7 +365,7 @@ FLAG DESCRIPTIONS
     version when an org is connected, otherwise its built-in default.
 ```
 
-_See code: [src/commands/apx/generate/criteria.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.6.1/src/commands/apx/generate/criteria.ts)_
+_See code: [src/commands/apx/generate/criteria.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.7.0/src/commands/apx/generate/criteria.ts)_
 
 ## `sf apx generate domain`
 
@@ -316,7 +377,7 @@ USAGE
     <value>] [--prefix <value>] [--dry-run] [-i]
 
 FLAGS
-  -a, --api-version=<value>  Override the API version used for the org connection.
+  -a, --api-version=<value>  API version to use for generated Apex metadata.
   -i, --interactive          Prompt for generation flag values interactively.
   -o, --target-org=<value>   Target org username or alias.
   -p, --output-path=<value>  [default: generated-files] Output folder relative to the Salesforce project root.
@@ -341,12 +402,13 @@ EXAMPLES
     $ sf apx generate domain --target-org myOrg --sobject Account --at4dx
 
 FLAG DESCRIPTIONS
-  -a, --api-version=<value>  Override the API version used for the org connection.
+  -a, --api-version=<value>  API version to use for generated Apex metadata.
 
-    Override the api version used for api requests made by this command
+    Sets the apiVersion written to the generated metadata files. Without this flag, apx uses the target org's API
+    version when an org is connected, otherwise its built-in default.
 ```
 
-_See code: [src/commands/apx/generate/domain.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.6.1/src/commands/apx/generate/domain.ts)_
+_See code: [src/commands/apx/generate/domain.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.7.0/src/commands/apx/generate/domain.ts)_
 
 ## `sf apx generate selector`
 
@@ -358,7 +420,7 @@ USAGE
     <value>] [--prefix <value>] [--dry-run] [-i]
 
 FLAGS
-  -a, --api-version=<value>  Override the API version used for the org connection.
+  -a, --api-version=<value>  API version to use for generated Apex metadata.
   -i, --interactive          Prompt for generation flag values interactively.
   -o, --target-org=<value>   Target org username or alias.
   -p, --output-path=<value>  [default: generated-files] Output folder relative to the Salesforce project root.
@@ -387,12 +449,13 @@ EXAMPLES
     $ sf apx generate selector --target-org myOrg --sobject Property__c --fflib --prefix foobar
 
 FLAG DESCRIPTIONS
-  -a, --api-version=<value>  Override the API version used for the org connection.
+  -a, --api-version=<value>  API version to use for generated Apex metadata.
 
-    Override the api version used for api requests made by this command
+    Sets the apiVersion written to the generated metadata files. Without this flag, apx uses the target org's API
+    version when an org is connected, otherwise its built-in default.
 ```
 
-_See code: [src/commands/apx/generate/selector.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.6.1/src/commands/apx/generate/selector.ts)_
+_See code: [src/commands/apx/generate/selector.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.7.0/src/commands/apx/generate/selector.ts)_
 
 ## `sf apx generate selector field-injection`
 
@@ -428,7 +491,7 @@ EXAMPLES
     $ sf apx generate selector field-injection -s Account --fields Name,Industry
 ```
 
-_See code: [src/commands/apx/generate/selector/field-injection.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.6.1/src/commands/apx/generate/selector/field-injection.ts)_
+_See code: [src/commands/apx/generate/selector/field-injection.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.7.0/src/commands/apx/generate/selector/field-injection.ts)_
 
 ## `sf apx generate selector method`
 
@@ -471,7 +534,7 @@ FLAG DESCRIPTIONS
     version when an org is connected, otherwise its built-in default.
 ```
 
-_See code: [src/commands/apx/generate/selector/method.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.6.1/src/commands/apx/generate/selector/method.ts)_
+_See code: [src/commands/apx/generate/selector/method.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.7.0/src/commands/apx/generate/selector/method.ts)_
 
 ## `sf apx generate service`
 
@@ -514,7 +577,7 @@ FLAG DESCRIPTIONS
     version when an org is connected, otherwise its built-in default.
 ```
 
-_See code: [src/commands/apx/generate/service.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.6.1/src/commands/apx/generate/service.ts)_
+_See code: [src/commands/apx/generate/service.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.7.0/src/commands/apx/generate/service.ts)_
 
 ## `sf apx generate unitofwork`
 
@@ -526,7 +589,7 @@ USAGE
     <value>] [-p <value>] [--prefix <value>] [--dry-run] [-i]
 
 FLAGS
-  -a, --api-version=<value>       Override the API version used for the org connection.
+  -a, --api-version=<value>       API version to use for generated Apex metadata.
   -b, --binding-sequence=<value>  Binding sequence value for AT4DX unit-of-work metadata.
   -i, --interactive               Prompt for generation flag values interactively.
   -o, --target-org=<value>        Target org username or alias.
@@ -552,12 +615,13 @@ EXAMPLES
     $ sf apx generate unitofwork --target-org myOrg --sobject Account --at4dx
 
 FLAG DESCRIPTIONS
-  -a, --api-version=<value>  Override the API version used for the org connection.
+  -a, --api-version=<value>  API version to use for generated Apex metadata.
 
-    Override the api version used for api requests made by this command
+    Sets the apiVersion written to the generated metadata files. Without this flag, apx uses the target org's API
+    version when an org is connected, otherwise its built-in default.
 ```
 
-_See code: [src/commands/apx/generate/unitofwork.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.6.1/src/commands/apx/generate/unitofwork.ts)_
+_See code: [src/commands/apx/generate/unitofwork.ts](https://github.com/Syntax-Syllogism/apx/blob/v0.7.0/src/commands/apx/generate/unitofwork.ts)_
 <!-- commandsstop -->
 <!-- markdownlint-enable MD004 -->
 <!-- prettier-ignore-end -->

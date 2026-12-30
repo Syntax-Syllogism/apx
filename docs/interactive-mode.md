@@ -36,8 +36,8 @@ sf apx generate selector -i --target-org myOrg --sobject Account
 
 ## What each command asks
 
-- **`generate`, `selector`, `domain`, `unitofwork`** (need an org): target org, SObject, AT4DX or fflib flavor, API version, output path, prefix, and dry run. `unitofwork` and bare `generate` also ask for the binding sequence. Bare `generate` asks for the selector, domain, and unit-of-work checkbox unless you passed `-r`, `-d`, and `-u` together. A group you passed is shown checked and locked, so you can't clear it, and the other groups are yours to choose. At least one group must be checked.
-- **`generate service`**: service base name, flavor, API version, output path, prefix, and dry run. You can leave the org blank, because a service can be generated without one.
+- **`generate`, `selector`, `domain`, `unitofwork`** (need an org): target org, SObject, AT4DX or fflib flavor, API version, output path, prefix, and dry run. The target-org prompt offers the configured default org (`sf config set target-org`) when one exists; accept it or type another alias or username. With no configured default, a blank answer fails with `Missing required flag --target-org.`. `unitofwork` and bare `generate` also ask for the binding sequence. Bare `generate` asks for the selector, domain, and unit-of-work checkbox unless you passed `-r`, `-d`, and `-u` together. A group you passed is shown checked and locked, so you can't clear it, and the other groups are yours to choose. At least one group must be checked.
+- **`generate service`**: service base name, flavor, API version, output path, prefix, and dry run. The optional org prompt offers a configured default org, but you can leave the org blank, because a service can be generated without one.
 - **`action` and `criteria`** (offline, AT4DX): SObject, class name, trigger operation, order, process name, description, API version, output path, and dry run. Order defaults to `10.2` for action and `10.1` for criteria.
 - **`selector method`** (offline): SObject, method class name, selector class name, API version, output path, and dry run.
 - **`selector field-injection`** (offline): SObject, comma-separated fields, an optional field set name, label, and description, output path, and dry run.
@@ -56,4 +56,4 @@ Interactive mode needs a terminal. In a non-interactive process, `-i` fails righ
 
 ## Without `-i`
 
-Nothing changes. Command help shows some inputs as optional because the same flag definitions drive the prompts, but the command still rejects missing required values, and still requires exactly one of `--at4dx` or `--fflib` where it applies. [Command details](command-details.md) covers the rules that apply once the inputs are resolved.
+Nothing changes. Command help shows some inputs as optional because the same flag definitions drive the prompts, but the command still rejects missing required values, and still requires exactly one of `--at4dx` or `--fflib` where it applies. Plain flags honor the configured default target org (`sf config set target-org`) when `--target-org` is omitted on `generate`, `selector`, `domain`, `unitofwork`, and `service`. `dead` and the org-requiring generation commands still fail when no default is configured. [Command details](command-details.md) covers the rules that apply once the inputs are resolved.

@@ -11,16 +11,11 @@ import {
   interactiveFlag,
   labelFlag,
   outputPathFlag,
+  parseFields,
   sobjectFlag,
 } from '../../../../aep/flags.js';
-import {
-  dryRunPrompt,
-  outputPathPrompt,
-  requiredTextPrompt,
-  sobjectPrompt,
-  runInteractive,
-} from '../../../../aep/interactive.js';
-import { promptOptionalText } from '../../../../aep/prompting.js';
+import { dryRunPrompt, outputPathPrompt, sobjectPrompt, runInteractive } from '../../../../aep/interactive.js';
+import { promptOptionalText, promptText } from '../../../../aep/prompting.js';
 
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
 const messages = Messages.loadMessages('@syntax-syllogism/apx', 'apx.generate.selector.field-injection');
@@ -49,7 +44,7 @@ export default class ApxGenerateSelectorFieldInjection extends ApxCommand<AepCom
       parsed,
       prompts: [
         sobjectPrompt(),
-        requiredTextPrompt('fields', 'Fields (comma-separated)'),
+        { key: 'fields', prompt: async () => parseFields(await promptText('Fields (comma-separated)')) },
         { key: 'fieldset-name', prompt: () => promptOptionalText('Fieldset name', flags['fieldset-name']) },
         { key: 'label', prompt: () => promptOptionalText('Label', flags.label) },
         { key: 'description', prompt: () => promptOptionalText('Description', flags.description) },

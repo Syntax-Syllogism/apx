@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
+### Added
+
+- New `sf apx agents install` command
+
+### Changed
+
+- `apx dead` help output is now generated from shared apx-core definitions and no longer falls back to a built-in manual steps list
+
+### Fixed
+
+- `apx dead --destructive-manifest` now reports the classes it leaves out of the manifest and what blocks each one, as a warning and table in human output and as `excluded` in `--json` output
+- `apx dead --destructive-manifest` no longer selects a paired test when the classes it tests are left out of the manifest
+- Command errors are now reported through apx-core 0.7.0's typed error helpers
+- Corrected flag help text and default org handling across commands
+
 ## [0.6.1] - 2026-12-24
 
 ### Changed

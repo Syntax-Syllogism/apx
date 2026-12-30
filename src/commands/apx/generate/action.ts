@@ -4,12 +4,12 @@ import { runGeneration } from '../../../adapters/generation.js';
 import { ApxCommand } from '../../../aep/apxCommand.js';
 
 import {
-  generationApiVersionFlag,
   actionClassNameFlag,
+  actionOrderFlag,
   descriptionFlag,
   dryRunFlag,
+  generationApiVersionFlag,
   interactiveFlag,
-  orderFlag,
   outputPathFlag,
   processNameFlag,
   sobjectFlag,
@@ -37,7 +37,7 @@ export default class ApxGenerateAction extends ApxCommand<AepCommandResult> {
     sobject: sobjectFlag,
     'class-name': actionClassNameFlag,
     'trigger-operation': triggerOperationFlag,
-    order: orderFlag,
+    order: actionOrderFlag,
     'process-name': processNameFlag,
     description: descriptionFlag,
     'api-version': generationApiVersionFlag,
@@ -56,7 +56,7 @@ export default class ApxGenerateAction extends ApxCommand<AepCommandResult> {
         sobjectPrompt(),
         requiredTextPrompt('class-name', 'Class name'),
         { key: 'trigger-operation', prompt: promptTriggerOperation },
-        { key: 'order', prompt: () => promptText('Order', flags.order ?? '10.2') },
+        { key: 'order', prompt: () => promptText('Order', flags.order) },
         { key: 'process-name', prompt: () => promptOptionalText('Process name', flags['process-name']) },
         { key: 'description', prompt: () => promptOptionalText('Description', flags.description) },
         apiVersionPrompt(),

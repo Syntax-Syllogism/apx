@@ -47,7 +47,7 @@ This applies only to AT4DX unit-of-work bindings. The default is `1000.0`. When 
 
 ## Selector field injection (`selector field-injection`)
 
-This is also fully offline. `--fields` is required and is a comma-separated list of API names. APX doesn't check them against a describe, so a typo passes generation and only shows up when you deploy the metadata. `--fieldset-name` is optional. If you leave it out, APX derives `SelectorInclusion_<Fields>` (with a `Fields` suffix) and truncates it to fit the field set API name limit. `--label` and `--description` are free text written straight into the `FieldSet` metadata.
+This is also fully offline. `--fields` is required and is a comma-separated list of API names; whitespace around each name is trimmed and empty entries are dropped. APX doesn't check them against a describe, so a typo passes generation and only shows up when you deploy the metadata. `--fieldset-name` is optional. If you leave it out, APX derives `SelectorInclusion_<Fields>` (with a `Fields` suffix) and truncates it to fit the field set API name limit. `--label` and `--description` are free text written straight into the `FieldSet` metadata.
 
 ## Dry run, overwrite, and the JSON result
 
@@ -59,8 +59,8 @@ Every generation command returns `{ baseDir, created, skipped, wouldCreate? }`, 
 
 ## Describe and API version
 
-`generate`, `domain`, `selector`, and `unitofwork` refresh org authentication and describe the SObject once per run. Nothing is cached between runs. `--api-version` selects the connection version; otherwise the connection's default is used. That resolved version is written into generated Apex and trigger `-meta.xml` files.
+`generate`, `domain`, `selector`, and `unitofwork` refresh org authentication and describe the SObject once per run. Nothing is cached between runs. `--api-version` sets the API version written to generated Apex and trigger `-meta.xml` files. Without it, APX uses the target org connection's API version when an org is connected, otherwise its built-in default. These commands accept the standard optional `--target-org` flag and honor the configured default org (`sf config set target-org`) when the flag is omitted; the interactive prompt offers that default.
 
-`service` never describes an SObject. Its API-version precedence is the explicit flag, then the optional org connection's version, then `60.0`. It refreshes authentication and obtains the connection only when an org is supplied and no explicit version is set.
+`service` never describes an SObject. Its API-version precedence is the explicit flag, then the optional org connection's version, then `60.0`. It refreshes authentication and obtains the connection only when an org is resolved (from the flag or the configured default) and no explicit version is set. Like the other generation commands, it accepts the standard optional `--target-org` flag and honors the configured default org (`sf config set target-org`) when the flag is omitted.
 
 Offline `action`, `criteria`, and `selector method` use the explicit version or `60.0`. `selector field-injection` has no API-version flag. In interactive mode, the API-version prompt is prefilled from the project's `sourceApiVersion`; accepting that value supplies it to generation. Non-interactive commands do not use `sourceApiVersion` as a fallback.

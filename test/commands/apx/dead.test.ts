@@ -1,23 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { SfProject } from '@salesforce/core';
+import { dead, type DeadClassFinding, type DeadUseCaseResult } from '@syntax-syllogism/apx-core';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import ApxDead from '../../../src/commands/apx/dead.js';
 
-type Fixture = {
-  classes: Array<{ Id: string; Name: string; NamespacePrefix: null }>;
-  symbols: Record<string, unknown>;
-  dependencies: Array<Record<string, string>>;
-  bindings?: Array<Record<string, string | null>>;
-  missingBindings?: boolean;
-  incompleteDependencies?: boolean;
-};
-
-let activeProjectDir = '';
-let resolveProjectPathStub: sinon.SinonStub | undefined;
+let workDir = '';
 let parseStub: sinon.SinonStub | undefined;
 let outputStubs:
   | {
@@ -27,63 +16,105 @@ let outputStubs:
     }
   | undefined;
 
-const plainSymbol = (): Record<string, unknown> => ({
-  tableDeclaration: { annotations: [], modifiers: [] },
-  methods: [],
-  interfaces: [],
-  parentClass: '',
-  innerClasses: [],
+const finding = (overrides: Partial<DeadClassFinding> = {}): DeadClassFinding => ({
+  id: 'dead',
+  name: 'WeatherService',
+  bucket: 'dead',
+  round: 1,
+  reason: 'No inbound references.',
+  referrers: [],
+  ...overrides,
 });
 
-const testSymbol = (): Record<string, unknown> => ({
-  ...plainSymbol(),
-  tableDeclaration: { annotations: [{ name: 'IsTest' }], modifiers: [] },
+const resultWith = (overrides: Partial<DeadUseCaseResult> = {}): DeadUseCaseResult => ({
+  scanned: 2,
+  rounds: 1,
+  dead: [],
+  testOnly: [],
+  testOfDead: [],
+  retained: [],
+  suppressed: [],
+  removalGroups: [],
+  bindingSources: [{ object: 'ApplicationFactory_ServiceBinding__mdt', available: true, recordCount: 0 }],
+  withoutSymbolTable: 0,
+  ...overrides,
 });
 
-const defaultFixture = (): Fixture => ({
-  classes: [
-    { Id: 'dead', Name: 'WeatherService', NamespacePrefix: null },
-    { Id: 'test', Name: 'WeatherServiceTest', NamespacePrefix: null },
-  ],
-  symbols: { dead: plainSymbol(), test: testSymbol() },
-  dependencies: [
-    {
-      MetadataComponentId: 'test',
-      MetadataComponentName: 'WeatherServiceTest',
-      MetadataComponentType: 'ApexClass',
-      RefMetadataComponentId: 'dead',
-      RefMetadataComponentName: 'WeatherService',
-      RefMetadataComponentType: 'ApexClass',
-    },
-  ],
-  bindings: [],
+const renderedManifest = (members: string[] = ['WeatherService', 'WeatherServiceTest']) => ({
+  members,
+  excluded: [],
+  destructiveChangesXml: '<?xml version="1.0" encoding="UTF-8"?>\n<Package>destructive</Package>\n',
+  packageXml: '<?xml version="1.0" encoding="UTF-8"?>\n<Package/>\n',
 });
 
-const queryResult = <T>(records: T[], done = true) => ({ records, done, totalSize: records.length });
+/**
+ * A connection that serves an org inventory, so the real use case classifies it and picks the manifest members.
+ * Each reference is [referrer, referenced]; classes named `*Test` are test classes.
+ */
+const inventoryConnection = (names: string[], references: Array<[string, string]>) => {
+  const complete = (records: unknown[]) => ({ done: true, totalSize: records.length, records });
+  const toolingQuery = async (soql: string) => {
+    if (soql.includes('NamespacePrefix')) return complete(names.map((name) => ({ Id: name, Name: name })));
+    if (soql.includes('SymbolTable')) {
+      return complete(
+        names.map((name) => ({
+          Id: name,
+          SymbolTable: {
+            tableDeclaration: {
+              annotations: name.endsWith('Test') ? [{ name: 'IsTest' }] : [],
+              modifiers: ['public'],
+            },
+            methods: [],
+            interfaces: [],
+            parentClass: '',
+            innerClasses: [],
+          },
+        }))
+      );
+    }
+    return complete(
+      references.map(([source, target]) => ({
+        MetadataComponentId: source,
+        MetadataComponentName: source,
+        MetadataComponentType: 'ApexClass',
+        RefMetadataComponentId: target,
+        RefMetadataComponentName: target,
+        RefMetadataComponentType: 'ApexClass',
+      }))
+    );
+  };
+  return { tooling: { query: toolingQuery }, query: async () => complete([]), getApiVersion: () => '62.0' };
+};
 
-const createHarness = (fixture: Fixture = defaultFixture()) => {
-  const projectDir = mkdtempSync(join(tmpdir(), 'apx-dead-command-'));
-  activeProjectDir = projectDir;
-  resolveProjectPathStub ??= sinon.stub(SfProject, 'resolveProjectPath').callsFake(async () => activeProjectDir);
-  const toolingQuery = sinon.stub();
-  toolingQuery.callsFake(async (soql: string) => {
-    if (soql.includes('NamespacePrefix')) return queryResult(fixture.classes);
-    if (soql.includes('SymbolTable'))
-      return queryResult(fixture.classes.map(({ Id }) => ({ Id, SymbolTable: fixture.symbols[Id] ?? null })));
-    return queryResult(fixture.dependencies, !fixture.incompleteDependencies);
-  });
-  const query = sinon.stub();
-  query.callsFake(async () => {
-    if (fixture.missingBindings) throw Object.assign(new Error('binding object unavailable'), { code: 'INVALID_TYPE' });
-    return queryResult(fixture.bindings ?? []);
-  });
-  const conn = { query, tooling: { query: toolingQuery }, getApiVersion: (): string => '60.0' };
+/** WeatherService is test-only, so under --dead-only it survives and holds back the class only it uses. */
+const blockedConnection = (extraNames: string[] = ['OldHelper']) =>
+  inventoryConnection(
+    [...extraNames, 'WeatherFormatter', 'WeatherService', 'WeatherServiceTest'],
+    [
+      ['WeatherServiceTest', 'WeatherService'],
+      ['WeatherService', 'WeatherFormatter'],
+    ]
+  );
+
+const blockedFormatter = {
+  name: 'WeatherFormatter',
+  reason: 'referrer',
+  blockedBy: [{ id: 'WeatherService', name: 'WeatherService', type: 'ApexClass' }],
+};
+
+const createOrg = (conn: unknown = { id: 'connection' }) => {
+  const calls: string[] = [];
   const org = {
-    refreshAuth: sinon.stub().resolves(),
-    getConnection: sinon.stub().returns(conn),
+    refreshAuth: sinon.stub().callsFake(async () => {
+      calls.push('refreshAuth');
+    }),
+    getConnection: sinon.stub().callsFake(() => {
+      calls.push('getConnection');
+      return conn;
+    }),
     getUsername: (): string => 'scratch@example.com',
   };
-  return { projectDir, org, query, toolingQuery };
+  return { org, conn, calls };
 };
 
 const stubParse = (flags: Record<string, unknown>) => {
@@ -120,202 +151,56 @@ const stubOutput = () => {
 describe('apx dead', () => {
   beforeEach(() => {
     process.env.SF_DISABLE_LOG_FILE = 'true';
+    workDir = mkdtempSync(join(tmpdir(), 'apx-dead-command-'));
   });
 
   afterEach(() => {
     sinon.restore();
-    activeProjectDir = '';
-    resolveProjectPathStub = undefined;
+    rmSync(workDir, { recursive: true, force: true });
+    workDir = '';
     parseStub = undefined;
     outputStubs = undefined;
   });
 
-  it('scans classes and writes a paired destructive manifest', async () => {
-    const harness = createHarness();
-    stubParse(flagsFor(harness.org, { 'destructive-manifest': true }));
-
-    const result = await ApxDead.run(['--json']);
-
-    expect(result.testOnly.map(({ name }) => name)).to.deep.equal(['WeatherService']);
-    expect(result.testOfDead.map(({ name }) => name)).to.deep.equal(['WeatherServiceTest']);
-    expect(harness.query.callCount).to.equal(5);
-    expect(result.manifestFiles).to.have.length(2);
-    expect(readFileSync(result.manifestFiles![0], 'utf8')).to.include('<members>WeatherServiceTest</members>');
-    await rm(harness.projectDir, { recursive: true, force: true });
-  });
-
-  it('does not write files when --classes is used without a manifest flag', async () => {
-    const harness = createHarness();
-    stubParse(flagsFor(harness.org));
-
-    const result = await ApxDead.run(['--json']);
-
-    expect(result.manifestFiles).to.equal(undefined);
-    expect(existsSync(join(harness.projectDir, 'generated-files'))).to.equal(false);
-    await rm(harness.projectDir, { recursive: true, force: true });
-  });
-
-  it('preserves filesystem errors when a destructive manifest cannot be written', async () => {
-    const harness = createHarness();
-    const blockedOutput = join(harness.projectDir, 'blocked');
-    await writeFile(blockedOutput, 'a file, not a directory');
-    stubParse(flagsFor(harness.org, { 'destructive-manifest': true, 'output-path': blockedOutput }));
-    const previousExitCode = process.exitCode;
-    let caught: unknown;
-    try {
-      await ApxDead.run(['--json']);
-    } catch (error) {
-      caught = error;
-    } finally {
-      process.exitCode = previousExitCode;
-      await rm(harness.projectDir, { recursive: true, force: true });
-    }
-    expect(caught).to.include({ name: 'Error', code: 'ENOTDIR', exitCode: 1 });
-    expect((caught as Error).message).to.include('ENOTDIR');
-    expect((caught as Error).message).to.not.include('Failed to write artifact');
-  });
-
-  it('reports manifest paths without writing them in dry-run mode', async () => {
-    const harness = createHarness();
-    stubParse(flagsFor(harness.org, { 'destructive-manifest': true, 'dry-run': true }));
-
-    const result = await ApxDead.run(['--json']);
-
-    expect(result.wouldWrite).to.have.length(2);
-    expect(result.manifestFiles).to.equal(undefined);
-    expect(existsSync(result.wouldWrite![0])).to.equal(false);
-    await rm(harness.projectDir, { recursive: true, force: true });
-  });
-
-  it('limits a destructive manifest to dead classes with --dead-only', async () => {
-    const fixture = defaultFixture();
-    fixture.classes.push({ Id: 'orphan', Name: 'OldHelper', NamespacePrefix: null });
-    fixture.symbols.orphan = plainSymbol();
-    const harness = createHarness(fixture);
-    stubParse(flagsFor(harness.org, { 'destructive-manifest': true, 'dead-only': true }));
-
-    const result = await ApxDead.run(['--json']);
-    const manifest = readFileSync(result.manifestFiles![0], 'utf8');
-
-    expect(manifest).to.include('<members>OldHelper</members>');
-    expect(manifest).to.not.include('<members>WeatherService</members>');
-    expect(manifest).to.not.include('<members>WeatherServiceTest</members>');
-    await rm(harness.projectDir, { recursive: true, force: true });
-  });
-
-  it('keeps suppressed classes out of manifests even when requested for display', async () => {
-    const fixture = defaultFixture();
-    fixture.classes.push(
-      { Id: 'bound', Name: 'BoundImpl', NamespacePrefix: null },
-      { Id: 'entry', Name: 'LiveEntry', NamespacePrefix: null },
-      { Id: 'otherTest', Name: 'OtherTest', NamespacePrefix: null }
+  it('refreshes auth, maps flags to core options, and passes the selected connection', async () => {
+    const { org, conn, calls } = createOrg();
+    const run = sinon.stub(dead, 'run').resolves(resultWith());
+    stubParse(
+      flagsFor(org, {
+        'api-version': '61.0',
+        'output-path': workDir,
+        'destructive-manifest': true,
+        'dead-only': true,
+        'include-suppressed': true,
+        ignore: ['Old*', '*Legacy'],
+      })
     );
-    fixture.symbols.bound = { ...plainSymbol(), interfaces: ['IService'] };
-    fixture.symbols.entry = {
-      ...plainSymbol(),
-      methods: [{ name: 'invoke', annotations: [{ name: 'AuraEnabled' }], modifiers: [] }],
-    };
-    fixture.symbols.otherTest = testSymbol();
-    // eslint-disable-next-line camelcase -- Salesforce custom field names
-    fixture.bindings = [{ DeveloperName: 'IService', To__c: 'BoundImpl', BindingInterface__c: null }];
-
-    const first = createHarness(fixture);
-    stubParse(flagsFor(first.org, { 'destructive-manifest': true }));
-    const withoutFlag = await ApxDead.run(['--json']);
-    const firstManifest = readFileSync(withoutFlag.manifestFiles![0], 'utf8');
-    await rm(first.projectDir, { recursive: true, force: true });
-
-    const second = createHarness(fixture);
-    stubParse(flagsFor(second.org, { 'destructive-manifest': true, 'include-suppressed': true }));
-    const withFlag = await ApxDead.run(['--json']);
-    const secondManifest = readFileSync(withFlag.manifestFiles![0], 'utf8');
-
-    expect(secondManifest).to.equal(firstManifest);
-    expect(withFlag.testOnly.map(({ name }) => name)).to.deep.equal(['WeatherService']);
-    expect(withFlag.suppressed.every(({ wouldBeDead }) => wouldBeDead === true)).to.equal(true);
-    await rm(second.projectDir, { recursive: true, force: true });
-  });
-
-  it('renders the suppressed table with the would-be-dead audit column', async () => {
-    const fixture = defaultFixture();
-    fixture.classes = [{ Id: 'entry', Name: 'LiveEntry', NamespacePrefix: null }];
-    fixture.symbols = {
-      entry: {
-        ...plainSymbol(),
-        methods: [{ name: 'invoke', annotations: [{ name: 'AuraEnabled' }], modifiers: [] }],
-      },
-    };
-    const harness = createHarness(fixture);
-    const output = stubOutput();
-    stubParse(flagsFor(harness.org, { 'include-suppressed': true }));
 
     await ApxDead.run([]);
 
-    const table = output.log.args
-      .map(([message]) => String(message))
-      .find((message) => message.startsWith('SUPPRESSED\n'));
-    expect(table).to.be.a('string');
-    const lines = table!.split('\n');
-    expect(lines[1]).to.match(/^┌─+┬─+┬─+┐$/);
-    expect(lines[2]).to.match(/^│ Class\s+│ Reason\s+│ Would Be Dead │$/);
-    expect(lines.some((line) => /^│ LiveEntry\s+│ .+ │ (yes|no)\s+│$/.test(line))).to.equal(true);
-    expect(output.table.called).to.equal(false);
-    await rm(harness.projectDir, { recursive: true, force: true });
+    expect(calls).to.deep.equal(['refreshAuth', 'getConnection']);
+    expect(org.getConnection.calledOnceWithExactly('61.0')).to.equal(true);
+    expect(run.calledOnce).to.equal(true);
+    expect(run.firstCall.args[0]).to.equal(conn);
+    expect(run.firstCall.args[1]).to.deep.equal({
+      classes: true,
+      destructiveManifest: true,
+      deadOnly: true,
+      includeRisky: false,
+      includeSuppressed: true,
+      ignore: ['Old*', '*Legacy'],
+      includeEntryInterfaces: [],
+      excludeEntryInterfaces: [],
+      apiVersion: '61.0',
+      outputPath: workDir,
+      concurrency: 4,
+    });
   });
 
-  it('routes complete multi-line warnings to warn and report tables and summary to log', async () => {
-    const harness = createHarness({ ...defaultFixture(), missingBindings: true });
-    const output = stubOutput();
-    stubParse(flagsFor(harness.org));
-    try {
-      await ApxDead.run([]);
-      const warnings = output.warn.args.map(([message]) => String(message));
-      expect(warnings).to.have.length(2);
-      expect(warnings[0]).to.match(/^No AT4DX binding objects[^\n]*\n[\s\S]*dead\.$/);
-      expect(warnings[1]).to.match(/^Class names held as strings[^\n]*\n[\s\S]*before deleting\.$/);
-      const logs = output.log.args.map(([message]) => String(message));
-      expect(logs.some((message) => /^TEST-ONLY\n[\s\S]+WeatherService/.test(message))).to.equal(true);
-      expect(logs.some((message) => message.startsWith('Scanned 2 classes'))).to.equal(true);
-      expect(logs.some((message) => message.includes('Class names held as strings'))).to.equal(false);
-    } finally {
-      await rm(harness.projectDir, { recursive: true, force: true });
-    }
-  });
-
-  it('warns about incomplete dependency targets and earlier manifest files', async () => {
-    const fixture: Fixture = {
-      classes: [{ Id: 'live', Name: 'RetainedClass', NamespacePrefix: null }],
-      symbols: { live: plainSymbol() },
-      dependencies: [],
-      incompleteDependencies: true,
-    };
-    const harness = createHarness(fixture);
-    const output = stubOutput();
-    stubParse(flagsFor(harness.org, { 'destructive-manifest': true }));
-    const manifestDir = join(harness.projectDir, 'generated-files', 'dead-code');
-    const staleFiles = ['destructiveChanges.xml', 'package.xml'].map((name) => join(manifestDir, name));
-    try {
-      await mkdir(manifestDir, { recursive: true });
-      await Promise.all(staleFiles.map((path) => writeFile(path, 'existing manifest')));
-      const result = await ApxDead.run([]);
-      expect(result.incompleteDependencyTargets).to.deep.equal(['live']);
-      expect(result.staleFiles).to.deep.equal(staleFiles);
-      expect(output.warn.args.flat()).to.include.members([
-        'Incomplete dependency data. Retained classes: RetainedClass.',
-        `No manifest was written. Earlier manifest files still exist:\n${staleFiles.join('\n')}`,
-      ]);
-      expect(staleFiles.map((path) => readFileSync(path, 'utf8'))).to.deep.equal([
-        'existing manifest',
-        'existing manifest',
-      ]);
-    } finally {
-      await rm(harness.projectDir, { recursive: true, force: true });
-    }
-  });
-
-  it('rejects a run without --classes', async () => {
-    const harness = createHarness();
-    stubParse(flagsFor(harness.org, { classes: false }));
+  it('rejects a run without --classes before calling core', async () => {
+    const { org, calls } = createOrg();
+    const run = sinon.stub(dead, 'run').resolves(resultWith());
+    stubParse(flagsFor(org, { classes: false }));
     let error: unknown;
     try {
       await ApxDead.run([]);
@@ -324,72 +209,279 @@ describe('apx dead', () => {
     }
 
     expect(error).to.have.property('message', 'Specify --classes.');
-    await rm(harness.projectDir, { recursive: true, force: true });
+    expect(calls).to.deep.equal([]);
+    expect(run.called).to.equal(false);
   });
 
-  it('prints binding-source rows and warns when every source is unavailable', async () => {
-    const available = createHarness();
-    const availableOutput = stubOutput();
-    stubParse(flagsFor(available.org));
-    await ApxDead.run([]);
-    expect(availableOutput.log.args.some(([message]) => message === 'Binding sources consulted:')).to.equal(true);
-    expect(
-      availableOutput.warn.args.some(([message]) => String(message).includes('No AT4DX binding objects'))
-    ).to.equal(false);
-    await rm(available.projectDir, { recursive: true, force: true });
-
-    const missing = createHarness({ ...defaultFixture(), missingBindings: true });
-    const missingOutput = stubOutput();
-    stubParse(flagsFor(missing.org));
-    await ApxDead.run([]);
-    expect(missingOutput.warn.args.some(([message]) => String(message).includes('No AT4DX binding objects'))).to.equal(
-      true
+  it('writes the core-rendered destructive manifest and returns its paths', async () => {
+    const { org } = createOrg();
+    const manifest = renderedManifest();
+    sinon.stub(dead, 'run').resolves(
+      resultWith({
+        dead: [finding()],
+        testOnly: [
+          finding({
+            id: 'test',
+            name: 'WeatherServiceTest',
+            bucket: 'test-only',
+            referrers: [{ id: 'dead', name: 'WeatherService', type: 'ApexClass' }],
+          }),
+        ],
+        manifest,
+      })
     );
-    await rm(missing.projectDir, { recursive: true, force: true });
+    stubParse(flagsFor(org, { 'destructive-manifest': true, 'output-path': workDir }));
+
+    const result = await ApxDead.run(['--json']);
+
+    const manifestDir = join(workDir, 'dead-code');
+    const manifestFiles = [join(manifestDir, 'destructiveChanges.xml'), join(manifestDir, 'package.xml')];
+    expect(result.manifestDir).to.equal(manifestDir);
+    expect(result.manifestFiles).to.deep.equal(manifestFiles);
+    expect(result).to.not.have.property('removalGroups');
+    expect(readFileSync(manifestFiles[0], 'utf8')).to.equal(manifest.destructiveChangesXml);
+    expect(readFileSync(manifestFiles[1], 'utf8')).to.equal(manifest.packageXml);
   });
 
-  it('keeps JSON mode quiet and emits cascade warnings only for later rounds', async () => {
-    const jsonHarness = createHarness();
-    const jsonOutput = stubOutput();
-    stubParse(flagsFor(jsonHarness.org));
-    await ApxDead.run(['--json']);
-    expect(jsonOutput.log.called).to.equal(false);
-    expect(jsonOutput.warn.called).to.equal(false);
-    await rm(jsonHarness.projectDir, { recursive: true, force: true });
+  it('does not write files when --classes is used without a manifest flag', async () => {
+    const { org } = createOrg();
+    sinon.stub(dead, 'run').resolves(resultWith({ dead: [finding()] }));
+    stubParse(flagsFor(org, { 'output-path': join(workDir, 'generated-files') }));
 
-    const fixture: Fixture = {
-      classes: [
-        { Id: 'a', Name: 'A', NamespacePrefix: null },
-        { Id: 'b', Name: 'B', NamespacePrefix: null },
-        { Id: 'c', Name: 'C', NamespacePrefix: null },
-      ],
-      symbols: { a: plainSymbol(), b: plainSymbol(), c: plainSymbol() },
-      dependencies: [
-        {
-          MetadataComponentId: 'a',
-          MetadataComponentName: 'A',
-          MetadataComponentType: 'ApexClass',
-          RefMetadataComponentId: 'b',
-          RefMetadataComponentName: 'B',
-          RefMetadataComponentType: 'ApexClass',
-        },
-        {
-          MetadataComponentId: 'b',
-          MetadataComponentName: 'B',
-          MetadataComponentType: 'ApexClass',
-          RefMetadataComponentId: 'c',
-          RefMetadataComponentName: 'C',
-          RefMetadataComponentType: 'ApexClass',
-        },
-      ],
+    const result = await ApxDead.run(['--json']);
+
+    expect(result.manifestFiles).to.equal(undefined);
+    expect(existsSync(join(workDir, 'generated-files'))).to.equal(false);
+  });
+
+  it('preserves filesystem errors when a destructive manifest cannot be written', async () => {
+    const { org } = createOrg();
+    const blockedOutput = join(workDir, 'blocked');
+    writeFileSync(blockedOutput, 'a file, not a directory');
+    sinon.stub(dead, 'run').resolves(resultWith({ dead: [finding()], manifest: renderedManifest() }));
+    stubParse(flagsFor(org, { 'destructive-manifest': true, 'output-path': blockedOutput }));
+    const previousExitCode = process.exitCode;
+    let caught: unknown;
+    try {
+      await ApxDead.run(['--json']);
+    } catch (error) {
+      caught = error;
+    } finally {
+      process.exitCode = previousExitCode;
+    }
+    expect(caught).to.include({ name: 'Error', code: 'ENOTDIR', exitCode: 1 });
+    expect((caught as Error).message).to.include('ENOTDIR');
+    expect((caught as Error).message).to.not.include('Failed to write artifact');
+  });
+
+  it('reports manifest paths without writing them in dry-run mode', async () => {
+    const { org } = createOrg();
+    sinon.stub(dead, 'run').resolves(resultWith({ dead: [finding()], manifest: renderedManifest() }));
+    stubParse(flagsFor(org, { 'destructive-manifest': true, 'dry-run': true, 'output-path': workDir }));
+
+    const result = await ApxDead.run(['--json']);
+
+    const manifestDir = join(workDir, 'dead-code');
+    const expectedFiles = [join(manifestDir, 'destructiveChanges.xml'), join(manifestDir, 'package.xml')];
+    expect(result.wouldWrite).to.deep.equal(expectedFiles);
+    expect(result).to.not.have.property('removalGroups');
+    expect(result.manifestFiles).to.equal(undefined);
+    expect(existsSync(manifestDir)).to.equal(false);
+  });
+
+  it('warns about incomplete dependency targets and earlier manifest files', async () => {
+    const { org } = createOrg();
+    const output = stubOutput();
+    const manifestDir = join(workDir, 'generated-files', 'dead-code');
+    const staleFiles = ['destructiveChanges.xml', 'package.xml'].map((name) => join(manifestDir, name));
+    mkdirSync(manifestDir, { recursive: true });
+    for (const path of staleFiles) writeFileSync(path, 'existing manifest');
+    sinon.stub(dead, 'run').resolves(
+      resultWith({
+        retained: [
+          finding({
+            id: 'live',
+            name: 'RetainedClass',
+            bucket: 'retained',
+            reason: 'Incomplete dependency data.',
+          }),
+        ],
+        incompleteDependencyTargets: ['live'],
+        manifest: renderedManifest([]),
+      })
+    );
+    stubParse(flagsFor(org, { 'destructive-manifest': true, 'output-path': join(workDir, 'generated-files') }));
+
+    const result = await ApxDead.run([]);
+
+    expect(result.incompleteDependencyTargets).to.deep.equal(['live']);
+    expect(result.staleFiles).to.deep.equal(staleFiles);
+    expect(output.warn.args.flat()).to.include.members([
+      'Incomplete dependency data. Retained classes: RetainedClass.',
+      `No manifest was written. Earlier manifest files still exist:\n${staleFiles.join('\n')}`,
+    ]);
+    expect(staleFiles.map((path) => readFileSync(path, 'utf8'))).to.deep.equal([
+      'existing manifest',
+      'existing manifest',
+    ]);
+  });
+
+  it('routes warning blocks to warn and report blocks to log', async () => {
+    const { org } = createOrg();
+    const output = stubOutput();
+    sinon.stub(dead, 'run').resolves(
+      resultWith({
+        bindingSources: [{ object: 'ApplicationFactory_ServiceBinding__mdt', available: false, recordCount: 0 }],
+        dead: [finding({ id: 'cascade', name: 'OldCascade', round: 2, reason: 'No inbound references.' })],
+        testOnly: [
+          finding({
+            id: 'testOnly',
+            name: 'WeatherService',
+            bucket: 'test-only',
+            referrers: [{ id: 'test', name: 'WeatherServiceTest', type: 'ApexClass' }],
+          }),
+        ],
+        suppressed: [
+          finding({
+            id: 'entry',
+            name: 'LiveEntry',
+            bucket: 'suppressed',
+            reason: 'Entry point',
+            wouldBeDead: true,
+          }),
+        ],
+        withoutSymbolTable: 1,
+      })
+    );
+    stubParse(flagsFor(org, { 'include-suppressed': true }));
+
+    await ApxDead.run([]);
+
+    const warnings = output.warn.args.map(([message]) => String(message));
+    expect(warnings).to.have.length(4);
+    expect(warnings[0]).to.match(/^No AT4DX binding objects[^\n]*\n[\s\S]*dead\.$/);
+    expect(warnings.some((message) => message.includes('Class names held as strings'))).to.equal(true);
+    expect(warnings.some((message) => message.includes('round 2 or later'))).to.equal(true);
+    expect(warnings.some((message) => message.includes('have no symbol table'))).to.equal(true);
+
+    const logs = output.log.args.map(([message]) => String(message));
+    expect(logs.some((message) => /^TEST-ONLY\n[\s\S]+WeatherService/.test(message))).to.equal(true);
+    expect(logs.some((message) => message.startsWith('Scanned 2 classes over 1 round(s)'))).to.equal(true);
+    expect(logs.some((message) => message.includes('No AT4DX binding objects'))).to.equal(false);
+
+    const suppressedTable = logs.find((message) => message.startsWith('SUPPRESSED\n'));
+    expect(suppressedTable).to.be.a('string');
+    const lines = suppressedTable!.split('\n');
+    expect(lines[1]).to.match(/^┌─+┬─+┬─+┐$/);
+    expect(lines[2]).to.match(/^│ Class\s+│ Reason\s+│ Would Be Dead │$/);
+    expect(lines.some((line) => /^│ LiveEntry\s+│ .+ │ (yes|no)\s+│$/.test(line))).to.equal(true);
+    expect(output.table.called).to.equal(false);
+  });
+
+  it('keeps JSON mode quiet', async () => {
+    const { org } = createOrg();
+    const output = stubOutput();
+    sinon.stub(dead, 'run').resolves(
+      resultWith({
+        bindingSources: [{ object: 'ApplicationFactory_ServiceBinding__mdt', available: false, recordCount: 0 }],
+        dead: [finding({ round: 2 })],
+      })
+    );
+    stubParse(flagsFor(org));
+
+    const result = await ApxDead.run(['--json']);
+
+    expect(result.dead).to.have.length(1);
+    expect(output.log.called).to.equal(false);
+    expect(output.warn.called).to.equal(false);
+    expect(output.table.called).to.equal(false);
+  });
+
+  describe('classes excluded from the destructive manifest', () => {
+    const manifestFlags = (org: unknown, overrides: Record<string, unknown> = {}) =>
+      flagsFor(org, { 'destructive-manifest': true, 'dead-only': true, 'output-path': workDir, ...overrides });
+
+    const expectExcludedReport = (output: ReturnType<typeof stubOutput>) => {
+      expect(
+        output.warn.args.flat().some((message) => String(message).startsWith('1 class(es) were excluded'))
+      ).to.equal(true);
+      const table = output.log.args.flat().find((message) => String(message).startsWith('EXCLUDED FROM MANIFEST\n'));
+      expect(table).to.match(/│ WeatherFormatter\s+│ referrer\s+│ WeatherService\s+│/);
     };
-    const cascadeHarness = createHarness(fixture);
-    const cascadeOutput = stubOutput();
-    stubParse(flagsFor(cascadeHarness.org));
-    const cascadeResult = await ApxDead.run([]);
-    expect(cascadeResult.rounds).to.equal(3);
-    expect(cascadeOutput.warn.args.some(([message]) => String(message).includes('round 2 or later'))).to.equal(true);
-    await rm(cascadeHarness.projectDir, { recursive: true, force: true });
+
+    it('lists them with their blockers in JSON and leaves them out of the XML', async () => {
+      const { org } = createOrg(blockedConnection());
+      stubParse(manifestFlags(org));
+
+      const result = await ApxDead.run(['--json']);
+
+      expect(result.excluded).to.deep.equal([blockedFormatter]);
+      expect(result).to.not.have.property('manifest');
+      const xml = readFileSync(join(workDir, 'dead-code', 'destructiveChanges.xml'), 'utf8');
+      expect(xml).to.include('<members>OldHelper</members>');
+      expect(xml).to.not.include('WeatherFormatter');
+    });
+
+    for (const dryRun of [false, true]) {
+      it(`prints the warning and table ${dryRun ? 'with' : 'without'} --dry-run`, async () => {
+        const { org } = createOrg(blockedConnection());
+        const output = stubOutput();
+        stubParse(manifestFlags(org, { 'dry-run': dryRun }));
+
+        await ApxDead.run([]);
+
+        expectExcludedReport(output);
+        expect(existsSync(join(workDir, 'dead-code'))).to.equal(!dryRun);
+      });
+    }
+
+    it('reports them when every candidate is excluded and writes no manifest', async () => {
+      const { org } = createOrg(blockedConnection([]));
+      const output = stubOutput();
+      stubParse(manifestFlags(org));
+
+      const result = await ApxDead.run([]);
+
+      expectExcludedReport(output);
+      expect(result.excluded).to.deep.equal([blockedFormatter]);
+      expect(existsSync(join(workDir, 'dead-code'))).to.equal(false);
+    });
+
+    it('reports them alongside earlier manifest files', async () => {
+      const { org } = createOrg(blockedConnection([]));
+      const output = stubOutput();
+      const staleFile = join(workDir, 'dead-code', 'destructiveChanges.xml');
+      mkdirSync(join(workDir, 'dead-code'));
+      writeFileSync(staleFile, 'existing manifest');
+      stubParse(manifestFlags(org));
+
+      const result = await ApxDead.run([]);
+
+      expect(result.staleFiles).to.deep.equal([staleFile]);
+      expectExcludedReport(output);
+      expect(readFileSync(staleFile, 'utf8')).to.equal('existing manifest');
+    });
+
+    it('returns an empty list when nothing is excluded', async () => {
+      const { org } = createOrg(inventoryConnection(['OldHelper'], []));
+      stubParse(manifestFlags(org));
+
+      const result = await ApxDead.run(['--json']);
+
+      expect(result.excluded).to.deep.equal([]);
+    });
+
+    it('omits the list and the report without --destructive-manifest', async () => {
+      const { org } = createOrg(blockedConnection());
+      const output = stubOutput();
+      stubParse(flagsFor(org));
+
+      const result = await ApxDead.run([]);
+
+      expect(result).to.not.have.property('excluded');
+      expect(output.warn.args.flat().join('\n')).to.not.include('excluded');
+      expect(output.log.args.flat().join('\n')).to.not.include('EXCLUDED FROM MANIFEST');
+    });
   });
 
   it('declares that --dead-only requires --destructive-manifest', () => {

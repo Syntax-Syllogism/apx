@@ -1,7 +1,7 @@
 {
   "name": "@syntax-syllogism/apx",
   "description": "a sf cli plugin for Apex Enterprise Patterns (fflib/at4dx) code generation",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "packageManager": "yarn@1.22.22",
   "repository": {
     "type": "git",
@@ -16,7 +16,7 @@
     "@oclif/core": "^5",
     "@salesforce/core": "^9",
     "@salesforce/sf-plugins-core": "^13",
-    "@syntax-syllogism/apx-core": "0.5.0"
+    "@syntax-syllogism/apx-core": "0.7.0"
   },
   "devDependencies": {
     "@commitlint/cli": "^17.8.1",
@@ -64,6 +64,7 @@
   "files": [
     "/lib",
     "/messages",
+    "/skills",
     "/oclif.manifest.json",
     "/oclif.lock",
     "/CHANGELOG.md",
@@ -91,6 +92,9 @@
       "apx": {
         "description": "Apex Enterprise Patterns scaffolding (Selector/Domain/Service/UnitOfWork).",
         "subtopics": {
+          "agents": {
+            "description": "Install agent instructions and skills for apx."
+          },
           "generate": {
             "description": "Generate AEP Apex artifacts.",
             "subtopics": {
@@ -201,6 +205,9 @@
     },
     "test:only": {
       "command": "c8 mocha \"test/**/*.test.ts\"",
+      "dependencies": [
+        "compile"
+      ],
       "env": {
         "FORCE_COLOR": "2"
       },
@@ -210,13 +217,18 @@
         "**/tsconfig.json",
         ".mocha*",
         ".ss-bot/quarantine.json",
+        "scripts/quarantine.cjs",
+        "scripts/cli-reference.mjs",
+        ".github/workflows/publish.yml",
         "package.json",
         "messages/**",
+        "skills/**",
         "command-snapshot.json",
         "test/fixtures/**",
         "docs-site/package.json",
         "docs-site/package-lock.json",
-        ".c8rc.json"
+        ".c8rc.json",
+        "eslint.config.mjs"
       ],
       "output": [],
       "packageLocks": [
@@ -256,7 +268,9 @@
       ],
       "files": [
         "README.md",
-        "scripts/check-readme.mjs"
+        "scripts/check-readme.mjs",
+        "package.json",
+        "messages/**"
       ],
       "output": []
     }

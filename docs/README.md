@@ -7,7 +7,7 @@ APX is a Salesforce CLI plugin. It generates Apex Enterprise Patterns code (ffli
 
 ## Guides
 
-- [Getting started](getting-started.md): install APX and generate your first Domain, Selector, Service, or Unit of Work.
+- [Getting started](getting-started.md): install APX, generate your first Domain, Selector, Service, or Unit of Work, and set up coding-agent guidance.
 - [Interactive generation](interactive-mode.md): use guided prompts, review the values, and confirm before anything is written.
 - [Command details](command-details.md): flavors, naming, binding metadata, and dry runs.
 - [CLI reference](cli-reference.md): every command with its usage, flags, and examples.

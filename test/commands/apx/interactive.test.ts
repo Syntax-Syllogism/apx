@@ -1,9 +1,9 @@
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type AepCommandResult } from '@syntax-syllogism/apx-core';
-import { Org, SfProject } from '@salesforce/core';
+import { ConfigAggregator, Org, OrgConfigProperties, SfProject } from '@salesforce/core';
 import { SfCommand } from '@salesforce/sf-plugins-core';
 import { expect } from 'chai';
 import sinon from 'sinon';
@@ -61,14 +61,35 @@ const promptAnswer = (message: string, outputPath: string, commandName: string):
   return '';
 };
 
+type InteractiveRunOptions = {
+  args?: string[];
+  selectedGroups?: ArtifactGroup[];
+  configuredOrg?: string;
+  orgAnswer?: string;
+  acceptOrgDefault?: boolean;
+  acceptOrderDefault?: boolean;
+};
+
 const stubInteractiveInputs = (
   outputPath: string,
   commandName: string,
   apiVersionDefaults: Array<string | undefined>,
-  selectedGroups: ArtifactGroup[]
+  orgDefaults: Array<string | undefined>,
+  orderDefaults: Array<string | undefined>,
+  selectedGroups: ArtifactGroup[],
+  options: Pick<InteractiveRunOptions, 'orgAnswer' | 'acceptOrgDefault' | 'acceptOrderDefault'> = {}
 ) => {
   sinon.stub(promptRuntime, 'input').callsFake(({ message, default: defaultValue }) => {
     if (message === 'API version') apiVersionDefaults.push(defaultValue);
+    if (message.includes('Target org')) {
+      orgDefaults.push(defaultValue);
+      if (options.acceptOrgDefault) return cancelable(defaultValue ?? '');
+      if (options.orgAnswer !== undefined) return cancelable(options.orgAnswer);
+    }
+    if (message === 'Order') {
+      orderDefaults.push(defaultValue);
+      if (options.acceptOrderDefault) return cancelable(defaultValue ?? '');
+    }
     return cancelable(promptAnswer(message, outputPath, commandName));
   });
   sinon.stub(promptRuntime, 'select').callsFake(({ message }) => {
@@ -79,7 +100,7 @@ const stubInteractiveInputs = (
   return sinon.stub(promptRuntime, 'checkbox').callsFake(() => cancelable(selectedGroups));
 };
 
-const stubOrg = (): void => {
+const stubOrg = (): sinon.SinonStub => {
   const describeSObject = sinon.stub().resolves({
     name: 'Account',
     custom: false,
@@ -89,7 +110,7 @@ const stubOrg = (): void => {
     refreshAuth: sinon.stub().resolves(),
     getConnection: sinon.stub().returns({ describeSObject, getApiVersion: (): string => '62.0' }),
   } as unknown as Org;
-  sinon.stub(Org, 'create').resolves(fakeOrg);
+  return sinon.stub(Org, 'create').resolves(fakeOrg);
 };
 
 const runInteractive = async (
@@ -98,17 +119,35 @@ const runInteractive = async (
   {
     args,
     selectedGroups = ['selector', 'domain', 'unitOfWork'],
-  }: { args?: string[]; selectedGroups?: ArtifactGroup[] } = {}
+    configuredOrg,
+    orgAnswer,
+    acceptOrgDefault,
+    acceptOrderDefault,
+  }: InteractiveRunOptions = {}
 ) => {
   const projectDir = mkdtempSync(join(tmpdir(), 'apx-interactive-command-'));
   const outputPath = 'generated';
   const apiVersionDefaults: Array<string | undefined> = [];
+  const orgDefaults: Array<string | undefined> = [];
+  const orderDefaults: Array<string | undefined> = [];
   sinon.stub(SfProject, 'resolveProjectPath').resolves(projectDir);
   sinon.stub(SfProject, 'resolve').resolves({
     retrieveSfProjectJson: sinon.stub().resolves({ read: sinon.stub().resolves({ sourceApiVersion: '61.0' }) }),
   } as unknown as SfProject);
-  stubOrg();
-  const checkbox = stubInteractiveInputs(outputPath, commandCase.name, apiVersionDefaults, selectedGroups);
+  sinon.stub(ConfigAggregator, 'create').resolves({
+    getInfo: () => ({ value: undefined }),
+    getPropertyValue: (key: string) => (key === String(OrgConfigProperties.TARGET_ORG) ? configuredOrg : undefined),
+  } as unknown as ConfigAggregator);
+  const orgCreate = stubOrg();
+  const checkbox = stubInteractiveInputs(
+    outputPath,
+    commandCase.name,
+    apiVersionDefaults,
+    orgDefaults,
+    orderDefaults,
+    selectedGroups,
+    { orgAnswer, acceptOrgDefault, acceptOrderDefault }
+  );
   sinon.stub(SfCommand.prototype, 'confirm').resolves(confirmed);
   if (!args) {
     sinon.stub(commandCase.command.prototype as unknown as Record<string, unknown>, 'parse').resolves({
@@ -122,7 +161,7 @@ const runInteractive = async (
   Object.defineProperty(process.stdin, 'isTTY', { configurable: true, value: true });
   try {
     const result: AepCommandResult = await commandCase.command.run(['-i', ...(args ?? [])]);
-    return { result, projectDir, apiVersionDefaults, checkbox };
+    return { result, projectDir, apiVersionDefaults, orgDefaults, orderDefaults, orgCreate, checkbox };
   } catch (error) {
     await rm(projectDir, { recursive: true, force: true });
     throw error;
@@ -193,6 +232,104 @@ describe('interactive generation commands', () => {
       expect(
         result.created.some((filePath) => /ApplicationFactory_(Domain|UnitOfWork)Binding/.test(filePath))
       ).to.equal(false);
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  });
+
+  const orgCommands = commands.filter(({ name }) => ['aggregate', 'selector', 'domain', 'unit of work'].includes(name));
+
+  for (const commandCase of orgCommands) {
+    it(`offers the configured default org to ${commandCase.name} and accepts it`, async () => {
+      const { result, projectDir, orgDefaults, orgCreate } = await runInteractive(commandCase, true, {
+        configuredOrg: 'default-org',
+        acceptOrgDefault: true,
+      });
+      try {
+        expect(orgDefaults).to.deep.equal(['default-org']);
+        expect(orgCreate.calledWithExactly({ aliasOrUsername: 'default-org' })).to.equal(true);
+        expect(result.created.length).to.be.greaterThan(0);
+      } finally {
+        await rm(projectDir, { recursive: true, force: true });
+      }
+    });
+
+    it(`rejects a blank ${commandCase.name} org prompt when no default is configured`, async () => {
+      let caught: unknown;
+      try {
+        await runInteractive(commandCase, true, { configuredOrg: undefined, orgAnswer: '' });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).to.have.property('message', 'Missing required flag --target-org.');
+    });
+  }
+
+  it('offers the configured default org to the optional service prompt and accepts it', async () => {
+    const serviceCase = commands.find(({ name }) => name === 'service');
+    expect(serviceCase).to.not.equal(undefined);
+    const { result, projectDir, orgDefaults, orgCreate } = await runInteractive(serviceCase!, true, {
+      configuredOrg: 'default-org',
+      acceptOrgDefault: true,
+    });
+    try {
+      expect(orgDefaults).to.deep.equal(['default-org']);
+      expect(orgCreate.calledWithExactly({ aliasOrUsername: 'default-org' })).to.equal(true);
+      expect(result.created.length).to.be.greaterThan(0);
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  });
+
+  it('skips the org prompt when --target-org is explicit', async () => {
+    const { result, projectDir, orgCreate } = await runInteractive(commands[0], true, {
+      args: ['-o', 'test-org', '--sobject', 'Account', '--at4dx', '--output-path', 'generated'],
+    });
+    try {
+      const input = promptRuntime.input as unknown as sinon.SinonStub;
+      const messages = input.args.map(([argument]) => String((argument as { message?: unknown }).message));
+      expect(messages.some((message) => message.includes('Target org'))).to.equal(false);
+      expect(orgCreate.calledWithExactly({ aliasOrUsername: 'test-org' })).to.equal(true);
+      expect(result.created.length).to.be.greaterThan(0);
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  });
+
+  it('offers the action order flag default 10.2 in the interactive prompt', async () => {
+    const actionCase = commands.find(({ name }) => name === 'action');
+    expect(actionCase).to.not.equal(undefined);
+    const { result, projectDir, orderDefaults } = await runInteractive(actionCase!, true, {
+      args: ['--sobject', 'Account', '--class-name', 'SampleAction', '--output-path', 'generated'],
+      acceptOrderDefault: true,
+    });
+    try {
+      expect(orderDefaults).to.deep.equal(['10.2']);
+      const binding = result.created.find((filePath) =>
+        filePath.endsWith('DomainProcessBinding.SampleAction.md-meta.xml')
+      );
+      expect(binding).to.not.equal(undefined);
+      if (binding) expect(readFileSync(binding, 'utf8')).to.include('<value xsi:type="xsd:double">10.2</value>');
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  });
+
+  it('uses the configured default org through --target-org without -i', async () => {
+    const projectDir = mkdtempSync(join(tmpdir(), 'apx-interactive-command-'));
+    sinon.stub(SfProject, 'resolveProjectPath').resolves(projectDir);
+    const orgCreate = stubOrg();
+    try {
+      const result = await ApxGenerateDomain.run([
+        '--json',
+        '--sobject',
+        'Account',
+        '--at4dx',
+        '--output-path',
+        'generated',
+      ]);
+      expect(orgCreate.calledWithExactly({ aliasOrUsername: undefined })).to.equal(true);
+      expect(result.created.length).to.be.greaterThan(0);
     } finally {
       await rm(projectDir, { recursive: true, force: true });
     }

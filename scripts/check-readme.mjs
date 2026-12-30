@@ -10,7 +10,10 @@ try {
   const generated = join(directory, 'README.md');
   copyFileSync('README.md', generated);
   execFileSync(process.execPath, [oclif, 'readme', '--readme-path', generated], { stdio: 'inherit' });
-  if (!readFileSync('README.md').equals(readFileSync(generated))) {
+  let expected = readFileSync(generated, 'utf8');
+  // oclif wraps long examples with the host shell's continuation character (^ or a backtick on Windows).
+  if (process.platform === 'win32') expected = expected.replace(/ [\^`]$/gm, ' \\');
+  if (readFileSync('README.md', 'utf8') !== expected) {
     console.error('README command reference is stale. Run yarn oclif readme.');
     process.exitCode = 1;
   }

@@ -5,19 +5,19 @@ import { ApxCommand } from '../../aep/apxCommand.js';
 import { flagWasSupplied } from '../../aep/commandSupport.js';
 
 import {
-  apiVersionFlag,
   at4dxFlag,
   bindingSequenceFlag,
   domainToggleFlag,
   dryRunFlag,
   fflibFlag,
-  interactiveTargetOrgFlag,
+  generationApiVersionFlag,
+  interactiveFlag,
+  optionalTargetOrgFlag,
   outputPathFlag,
   prefixFlag,
   selectorToggleFlag,
   sobjectFlag,
   unitOfWorkToggleFlag,
-  interactiveFlag,
 } from '../../aep/flags.js';
 import {
   apiVersionPrompt,
@@ -46,11 +46,11 @@ export default class ApxGenerate extends ApxCommand<AepCommandResult> {
   public static readonly examples = messages.getMessages('examples');
   public static readonly flags = {
     ...ApxCommand.flags,
-    'target-org': interactiveTargetOrgFlag,
+    'target-org': optionalTargetOrgFlag,
     sobject: sobjectFlag,
     at4dx: at4dxFlag,
     fflib: fflibFlag,
-    'api-version': apiVersionFlag,
+    'api-version': generationApiVersionFlag,
     'binding-sequence': bindingSequenceFlag,
     'output-path': outputPathFlag,
     prefix: prefixFlag,

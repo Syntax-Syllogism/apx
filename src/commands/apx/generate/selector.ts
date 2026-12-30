@@ -4,12 +4,12 @@ import { runGeneration } from '../../../adapters/generation.js';
 import { ApxCommand } from '../../../aep/apxCommand.js';
 
 import {
-  apiVersionFlag,
   at4dxFlag,
   dryRunFlag,
   fflibFlag,
-  interactiveTargetOrgFlag,
+  generationApiVersionFlag,
   interactiveFlag,
+  optionalTargetOrgFlag,
   outputPathFlag,
   prefixFlag,
   sobjectFlag,
@@ -34,11 +34,11 @@ export default class ApxGenerateSelector extends ApxCommand<AepCommandResult> {
   public static readonly examples = messages.getMessages('examples');
   public static readonly flags = {
     ...ApxCommand.flags,
-    'target-org': interactiveTargetOrgFlag,
+    'target-org': optionalTargetOrgFlag,
     sobject: sobjectFlag,
     at4dx: at4dxFlag,
     fflib: fflibFlag,
-    'api-version': apiVersionFlag,
+    'api-version': generationApiVersionFlag,
     'output-path': outputPathFlag,
     prefix: prefixFlag,
     'dry-run': dryRunFlag,

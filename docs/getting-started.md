@@ -82,6 +82,29 @@ sf apx generate selector field-injection -s Account --fields Name,Industry
 
 See [Offline domain-process generation](command-details.md#offline-domain-process-generation-action--criteria) for how `--trigger-operation`, `--order`, and `--process-name` combine into the binding's developer name.
 
+## Agent setup
+
+Install agent instructions and the bundled `apx` skill into the current working directory:
+
+```bash
+sf apx agents install --agent codex --yes
+```
+
+To target a different project directory, run it from that directory:
+
+```bash
+cd /path/to/project && sf apx agents install --agent claude-code --yes
+```
+
+`sf apx agents install` does not require org authentication, metadata lookup, or generator prompts. It requires `npx` (bundled with Node.js 22 or newer). Omit `--yes` and `--agent` to let the `skills` CLI prompt interactively.
+
+Expected artifacts in the target project:
+
+- A managed `apx` usage block in `AGENTS.md` between `<!-- apx:start -->` and `<!-- apx:end -->` (existing content, unrelated blocks, newline style, symlinks, and file mode are preserved).
+- A copied `apx` skill under `.agents/skills/apx/SKILL.md` (or the selected agent's skill directory). No `skills-lock.json` file or `.gitignore` edit is made.
+
+The command runs the pinned `skills@1.12.2` CLI with `--project --copy --no-lockfile --no-gitignore`. To update the pin, change `SKILLS_CLI_VERSION` in `src/aep/agentInstall.ts`, verify those flags with `npx --yes skills@<version> add --help`, and rerun tests and a disposable-project smoke test.
+
 ## Next steps
 
 - [Command details](command-details.md): flavors, naming and prefixes, binding sequence, domain-process metadata, and dry-run and overwrite behavior.

@@ -1,4 +1,4 @@
-import type { Org } from '@salesforce/core';
+import { ConfigAggregator, OrgConfigProperties, type Org } from '@salesforce/core';
 import { resolveOutputBase, resolveProjectApiVersion, type AepCommandResult } from '@syntax-syllogism/apx-core';
 import {
   assertInteractiveTty,
@@ -10,14 +10,24 @@ import {
 } from './commandSupport.js';
 import { promptBoolean, promptFlavor, promptOptionalText, promptText } from './prompting.js';
 
+const configuredTargetOrg = async (): Promise<string | undefined> => {
+  const config = await ConfigAggregator.create();
+  const value = config.getPropertyValue(OrgConfigProperties.TARGET_ORG);
+  return typeof value === 'string' && value.trim() ? value : undefined;
+};
+
 export const orgPrompt = (optional = false): InteractivePrompt => ({
   key: 'target-org',
   prompt: async (): Promise<Org | undefined> => {
+    const defaultOrg = await configuredTargetOrg();
     if (optional) {
-      const alias = await promptOptionalText('Target org username or alias (leave blank to skip)');
+      const message = defaultOrg
+        ? 'Target org username or alias (Enter to accept configured default, clear to skip)'
+        : 'Target org username or alias (leave blank to skip)';
+      const alias = await promptOptionalText(message, defaultOrg);
       return alias ? resolveOrg(alias) : undefined;
     }
-    return resolveOrg(requireFlagValue(await promptText('Target org username or alias'), '--target-org'));
+    return resolveOrg(requireFlagValue(await promptText('Target org username or alias', defaultOrg), '--target-org'));
   },
 });
 
